@@ -48,6 +48,7 @@ jobs:
           haxelib install format --quiet
           haxelib install svg --quiet
           haxelib git lime https://github.com/CodenameCrew/cne-lime cne
+          haxelib install hxcpp
 
       - name: Prepare SDL Wayland protocol sources
         shell: bash

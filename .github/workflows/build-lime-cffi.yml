@@ -15,8 +15,10 @@ concurrency:
 jobs:
   build:
     name: Compile CNE Lime native libraries
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      HXCPP_CXX_STANDARD: "23"
     steps:
       - name: Checkout project
         uses: actions/checkout@v4
@@ -40,6 +42,12 @@ jobs:
             libcurl4-openssl-dev libgtk-3-dev libpango1.0-dev \
             libfontconfig1-dev libfreetype6-dev libjpeg-dev libpng-dev \
             libvorbis-dev libogg-dev libflac-dev libmpg123-dev
+
+      - name: Verify C++23 compiler
+        run: |
+          g++ --version
+          printf 'int main() {}\n' | g++ -std=c++23 -x c++ - -o /tmp/cxx23-check
+          /tmp/cxx23-check
 
       - name: Install CNE Lime and build tools
         run: |

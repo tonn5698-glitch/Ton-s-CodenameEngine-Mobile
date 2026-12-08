@@ -1,7 +1,13 @@
+[Reading 108 lines from start (total: 108 lines, 0 remaining)]
+
 name: Build Lime CFFI (Linux x86_64)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/build-lime-cffi.yml'
 
 permissions:
   contents: read
@@ -106,3 +112,5 @@ jobs:
           path: dist/Linux64/
           if-no-files-found: error
           retention-days: 14
+
+[executed on device: localhost (7a1ed7ff-e15b-407f-a948-89f7b0d6050c)]

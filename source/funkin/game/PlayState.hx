@@ -701,7 +701,7 @@
 			persistentDraw = true;
 
 			if (SONG == null)
-				SONG = Chart.parse('tutorial', difficulty = 'normal', variation = null);
+				SONG = Chart.parse('test', difficulty = 'normal', variation = null);
 
 			scrollSpeed = SONG.scrollSpeed;
 

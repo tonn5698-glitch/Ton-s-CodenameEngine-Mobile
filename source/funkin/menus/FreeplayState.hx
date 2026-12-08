@@ -113,6 +113,12 @@ class FreeplayState extends MusicBeatState
 
 	override function create()
 	{
+		#if MOD_SUPPORT
+		if (funkin.backend.assets.ModsFolder.getModsList().length == 0) {
+			FlxG.switchState(new funkin.menus.NoModsState());
+			return;
+		}
+		#end
 		CoolUtil.playMenuSong();
 		songList = FreeplaySonglist.get();
 		songs = songList.songs;

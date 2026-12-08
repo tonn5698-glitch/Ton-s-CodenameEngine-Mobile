@@ -1,0 +1,114 @@
+name: Android Build (fast cache)
+
+# Same flow as the official android.yml, with the caching approach from PsychEngine-Custom:
+# - haxelib cache keyed by Project.xml + this workflow (no mixed restore)
+# - hxcpp content-addressed compile cache (reuses objects across clean runners)
+# - gradle cache keyed by gradle files
+# Trigger manually, or on push to main when source/assets/Project.xml change.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'source/**'
+      - 'assets/**'
+      - 'Project.xml'
+      - '.github/workflows/android-fast.yml'
+
+concurrency:
+  group: android-fast-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VERSION: 4.3.7
+  NDK_VERSION: r25c
+
+jobs:
+  build:
+    name: Android Build (fast cache)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Setup Android NDK
+        id: setup-ndk
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+          local-cache: true
+
+      # Haxelib is keyed by the exact dependency definition. No restore-keys:
+      # never reuse libraries installed from different Project.xml content.
+      - name: Cache haxelib
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/haxelib
+            ~/.haxelib
+            .haxelib
+          key: haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ hashFiles('Project.xml', '.github/workflows/android-fast.yml') }}
+
+      # hxcpp hashes source + flags, so regenerated C++ can still reuse compiled objects.
+      - name: Configure hxcpp compile cache
+        run: |
+          echo "HXCPP_COMPILE_CACHE=$RUNNER_TEMP/hxcpp-cache" >> "$GITHUB_ENV"
+          echo "HXCPP_CACHE_MB=2000" >> "$GITHUB_ENV"
+
+      - name: Cache hxcpp compile cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/hxcpp-cache
+          key: hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-
+
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            export/release/android/bin/.gradle
+          key: gradle-${{ runner.os }}-android-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-android-
+
+      - name: Install libraries
+        run: haxe -cp commandline -D analyzer-optimize --run Main setup -s
+
+      - name: Fix haxelib to git versions
+        run: |
+          haxelib set lime git
+          haxelib set hxcpp git
+          haxelib set flixel git
+          haxelib set flixel-addons git
+          haxelib set flixel-animate git
+          haxelib set hxdiscord_rpc git
+
+      - name: Configure Android
+        run: |
+          haxelib run lime setup -alias -y
+          haxelib run lime config ANDROID_SDK $ANDROID_HOME
+          haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_HOME
+          haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
+          haxelib run lime config ANDROID_SETUP true
+
+      - name: Compile
+        run: haxelib run lime build android -final -D ONLY_ARM64
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Codename Engine Android (fast)
+          path: export/release/android/bin/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error

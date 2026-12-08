@@ -82,6 +82,8 @@ class ModsFolder {
 	}
 
 	public static function reloadMods() {
+		Paths.clearPathCache();
+		if (Paths.assetsTree != null) Paths.assetsTree.resetAssetPathCache();
 		if (!__firstTime)
 			FlxG.switchState(new MainState());
 		__firstTime = false;

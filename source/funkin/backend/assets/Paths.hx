@@ -29,10 +29,14 @@ class Paths
 	public static function init() {
 		FlxG.signals.preStateSwitch.add(function() {
 			tempFramesCache.clear();
-			#if (sys && !windows)
-			tempPathsCache.clear();
-			#end
 		});
+	}
+
+	/** Clears resolved path cache. Only needed when the mod set changes. */
+	public static function clearPathCache() {
+		#if (sys && !windows)
+		tempPathsCache.clear();
+		#end
 	}
 
 	static function getExistingPath(path:String, prefix:String, nullFail:Bool):Null<String> {

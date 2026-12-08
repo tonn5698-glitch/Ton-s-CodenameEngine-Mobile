@@ -51,6 +51,12 @@ class StoryMenuState extends MusicBeatState {
 
 	public override function create() {
 		super.create();
+		#if MOD_SUPPORT
+		if (funkin.backend.assets.ModsFolder.getModsList().length == 0) {
+			FlxG.switchState(new funkin.menus.NoModsState());
+			return;
+		}
+		#end
 		loadXMLs();
 		persistentUpdate = persistentDraw = true;
 

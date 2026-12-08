@@ -62,7 +62,7 @@ class Flags {
 	public static var REPO_URL:String = 'https://github.com/$REPO_OWNER/$REPO_NAME';
 
 	@:lazy public static var PATHS_CACHE_LIFETIME:Null<Int> = null;
-	public static var PATHS_CACHE_RESET_ON_SWITCH_STATE:Bool = true;
+	public static var PATHS_CACHE_RESET_ON_SWITCH_STATE:Bool = false;
 	public static var PATHS_UNIX_FIX:Bool = true;
 
 	/**

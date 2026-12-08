@@ -175,6 +175,13 @@ class MainState extends FlxState {
 
 		mobile.Config.init();
 
+		#if MOD_SUPPORT
+		if (ModsFolder.getModsList().length == 0) {
+			FlxG.switchState(new funkin.menus.NoModsState());
+			return;
+		}
+		#end
+
 		if (@:privateAccess FlxG.game._nextState == null) {
 			var startState:Class<FlxState> = Flags.DISABLE_WARNING_SCREEN ? TitleState : funkin.menus.WarningState;
 			var outdatedAPI:Bool = (Flags.MOD_API_VERSION ?? Flags.CURRENT_API_VERSION) < Flags.CURRENT_API_VERSION;

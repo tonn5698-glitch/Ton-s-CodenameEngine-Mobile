@@ -88,7 +88,6 @@ jobs:
 
       - name: Fix haxelib to git versions
         run: |
-          haxelib set lime git
           haxelib set hxcpp git
           haxelib set flixel git
           haxelib set flixel-addons git

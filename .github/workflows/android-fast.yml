@@ -94,18 +94,11 @@ jobs:
           haxelib set flixel-animate git
           haxelib set hxdiscord_rpc git
 
-      # Reuse the prebuilt Linux x86_64 CFFI binaries stored in the repository.
-      # Cache them separately so later runs do not need to copy them again.
-      - name: Cache Lime native CFFI
-        id: cache-lime-native
-        uses: actions/cache@v4
-        with:
-          path: .haxelib/lime/git/ndll
-          key: lime-native-prebuilt-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ hashFiles('building/lime-native/Linux64/*') }}
-
+      # Always install the repository's prebuilt Linux x86_64 Lime CFFI files.
+      # Do not build Lime here and do not cache this directory.
       - name: Install prebuilt Lime native CFFI
-        if: steps.cache-lime-native.outputs.cache-hit != 'true'
         run: |
+          rm -rf .haxelib/lime/git/ndll/Linux64
           mkdir -p .haxelib/lime/git/ndll/Linux64
           cp -av building/lime-native/Linux64/. .haxelib/lime/git/ndll/Linux64/
 

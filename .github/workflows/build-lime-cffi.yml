@@ -1,3 +1,5 @@
+[Reading 116 lines from start (total: 116 lines, 0 remaining)]
+
 [Reading 108 lines from start (total: 108 lines, 0 remaining)]
 
 name: Build Lime CFFI (Linux x86_64)
@@ -32,7 +34,7 @@ jobs:
       - name: Setup Haxe
         uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: ${{ env.HAXE_VERSION }}
+          haxe-version: 4.3.7
 
       - name: Install native build dependencies
         run: |
@@ -112,5 +114,7 @@ jobs:
           path: dist/Linux64/
           if-no-files-found: error
           retention-days: 14
+
+[executed on device: localhost (7a1ed7ff-e15b-407f-a948-89f7b0d6050c)]
 
 [executed on device: localhost (7a1ed7ff-e15b-407f-a948-89f7b0d6050c)]

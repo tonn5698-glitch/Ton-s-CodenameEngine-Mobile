@@ -58,7 +58,7 @@ jobs:
           if [ -d "$LIME_DIR/.git" ]; then
             git -C "$LIME_DIR" submodule update --init --recursive
           fi
-          SDL_DIR="$LIME_DIR/lib/sdl"
+          SDL_DIR="$LIME_DIR/project/lib/sdl"
           PROTOCOL_DIR="$SDL_DIR/wayland-protocols"
           OUTPUT_DIR="$SDL_DIR/wayland-generated-protocols"
           if [ -d "$PROTOCOL_DIR" ]; then

@@ -94,7 +94,22 @@ jobs:
           haxelib set flixel-animate git
           haxelib set hxdiscord_rpc git
 
+      - name: Install Lime build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev
+
+      # Lime's native CFFI binaries are expensive to rebuild. Restore them
+      # independently so unrelated workflow edits do not invalidate the cache.
+      - name: Cache Lime native CFFI
+        id: cache-lime-native
+        uses: actions/cache@v4
+        with:
+          path: .haxelib/lime/git/ndll
+          key: lime-native-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ hashFiles('Project.xml') }}
+
       - name: Build Lime native CFFI
+        if: steps.cache-lime-native.outputs.cache-hit != 'true'
         run: haxelib run lime rebuild cpp
 
       - name: Configure Android

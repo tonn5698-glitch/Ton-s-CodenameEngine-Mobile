@@ -1,0 +1,108 @@
+name: Build Lime CFFI (Linux x86_64)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lime-cffi-linux-x86_64
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Compile CNE Lime native libraries
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      HAXE_VERSION: 4.3.7
+      LIME_REPOSITORY: https://github.com/CodenameCrew/cne-lime
+      LIME_REF: cne
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config git curl \
+            libdbus-1-dev \
+            libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
+            libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libglu1-mesa-dev \
+            libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxi-dev libxfixes-dev libxss-dev libxxf86vm-dev \
+            libasound2-dev libpulse-dev libudev-dev libopenal-dev \
+            libcurl4-openssl-dev libgtk-3-dev libpango1.0-dev \
+            libfontconfig1-dev libfreetype6-dev libjpeg-dev libpng-dev \
+            libvorbis-dev libogg-dev libflac-dev libmpg123-dev
+
+      - name: Install CNE Lime and build tools
+        run: |
+          haxelib setup "$HOME/haxelib"
+          haxelib install hxp --quiet
+          haxelib install format --quiet
+          haxelib install svg --quiet
+          haxelib git lime "$LIME_REPOSITORY" "$LIME_REF"
+
+      - name: Prepare SDL Wayland protocol sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIME_DIR="$(haxelib path lime | awk '/\/src\/$/ { sub(/\/src\/$/, ""); print; exit }')"
+          test -n "$LIME_DIR"
+          if [ -d "$LIME_DIR/.git" ]; then
+            git -C "$LIME_DIR" submodule update --init --recursive
+          fi
+          SDL_DIR="$LIME_DIR/lib/sdl"
+          PROTOCOL_DIR="$SDL_DIR/wayland-protocols"
+          OUTPUT_DIR="$SDL_DIR/wayland-generated-protocols"
+          if [ -d "$PROTOCOL_DIR" ]; then
+            mkdir -p "$OUTPUT_DIR"
+            shopt -s nullglob
+            xml_files=("$PROTOCOL_DIR"/*.xml)
+            if [ ${#xml_files[@]} -gt 0 ]; then
+              for xml in "${xml_files[@]}"; do
+                protocol="$(basename "$xml" .xml)"
+                wayland-scanner client-header "$xml" "$OUTPUT_DIR/${protocol}-client-protocol.h"
+                wayland-scanner private-code "$xml" "$OUTPUT_DIR/${protocol}-client-protocol.c"
+              done
+            fi
+          fi
+          for required in single-pixel-buffer-v1-client-protocol.c input-timestamps-unstable-v1-client-protocol.c; do
+            if [ ! -s "$OUTPUT_DIR/$required" ]; then
+              echo "Missing generated Wayland source: $OUTPUT_DIR/$required"
+              echo "SDL protocol XML files found:"
+              find "$SDL_DIR" -type f -name '*.xml' | head -80 || true
+              exit 1
+            fi
+          done
+
+      - name: Build Lime CFFI
+        run: haxelib run lime rebuild cpp -nocolor -release
+
+      - name: Verify compiled Linux x86_64 libraries
+        run: |
+          set -euo pipefail
+          OUTPUT="$HOME/haxelib/lime/git/ndll/Linux64"
+          test -s "$OUTPUT/lime.hdll"
+          test -s "$OUTPUT/lime.ndll"
+          file "$OUTPUT/lime.hdll" "$OUTPUT/lime.ndll"
+          readelf -h "$OUTPUT/lime.hdll" | grep -E 'Class:|Machine:'
+          readelf -h "$OUTPUT/lime.ndll" | grep -E 'Class:|Machine:'
+          mkdir -p dist/Linux64
+          cp -av "$OUTPUT"/. dist/Linux64/
+
+      - name: Upload Lime CFFI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lime-cffi-linux-x86_64
+          path: dist/Linux64/
+          if-no-files-found: error
+          retention-days: 14

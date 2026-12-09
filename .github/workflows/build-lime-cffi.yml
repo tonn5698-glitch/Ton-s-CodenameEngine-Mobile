@@ -88,7 +88,22 @@ jobs:
             fi
           done
 
+      - name: Force C++23 in Lime native build configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIME_DIR="$(haxelib path lime | awk '/\\/src\\/$/ { sub(/\\/src\\/$/, ""); print; exit }')"
+          BUILD_XML="$LIME_DIR/project/Build.xml"
+          test -s "$BUILD_XML"
+          if ! grep -q 'name="HXCPP_CXX_STANDARD"' "$BUILD_XML"; then
+            sed -i '/name="HXCPP_CPP20"/a\	<set name="HXCPP_CXX_STANDARD" value="23" />' "$BUILD_XML"
+          fi
+          grep -n 'HXCPP_CXX_STANDARD' "$BUILD_XML"
+
       - name: Build Lime CFFI
+        env:
+          HXCPP_CXX_STANDARD: "23"
+          HXCPP_VERBOSE: "1"
         run: haxelib run lime rebuild cpp -nocolor -release
 
       - name: Verify compiled Linux x86_64 libraries

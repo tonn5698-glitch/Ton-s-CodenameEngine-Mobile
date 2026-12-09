@@ -110,7 +110,20 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cxx23-bin"
           cat > "$RUNNER_TEMP/cxx23-bin/g++" <<'EOF'
           #!/usr/bin/env bash
-          exec /usr/bin/g++ -std=c++23 "$@"
+          set -euo pipefail
+          args=()
+          is_cpp=0
+          for arg in "$@"; do
+            case "$arg" in
+              -std=*) continue ;;
+              *.cpp|*.cc|*.cxx|*.C) is_cpp=1 ;;
+            esac
+            args+=("$arg")
+          done
+          if [ "$is_cpp" -eq 1 ]; then
+            args+=("-std=c++23")
+          fi
+          exec /usr/bin/g++ "${args[@]}"
           EOF
           chmod +x "$RUNNER_TEMP/cxx23-bin/g++"
           echo "$RUNNER_TEMP/cxx23-bin" >> "$GITHUB_PATH"

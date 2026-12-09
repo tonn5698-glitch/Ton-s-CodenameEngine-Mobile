@@ -38,7 +38,7 @@ jobs:
             libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libglu1-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxss-dev libxxf86vm-dev \
-            libasound2-dev libpulse-dev libudev-dev libopenal-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libudev-dev libopenal-dev \
             libcurl4-openssl-dev libgtk-3-dev libpango1.0-dev \
             libfontconfig1-dev libfreetype6-dev libjpeg-dev libpng-dev \
             libvorbis-dev libogg-dev libflac-dev libmpg123-dev

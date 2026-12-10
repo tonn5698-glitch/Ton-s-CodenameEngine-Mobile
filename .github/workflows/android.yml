@@ -47,6 +47,18 @@ jobs:
         run: |
           haxe -cp commandline -D analyzer-optimize --run Main setup -s
 
+      - name: Install prebuilt Lime binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIME_ROOT="$GITHUB_WORKSPACE/.haxelib/lime/git"
+          test -d "$LIME_ROOT" || { echo "lime not installed at $LIME_ROOT"; exit 1; }
+          mkdir -p "$LIME_ROOT/ndll/Linux64" "$LIME_ROOT/ndll/Android"
+          cp -av building/lime-native/Linux64/. "$LIME_ROOT/ndll/Linux64/"
+          cp -av building/lime-native/Android/. "$LIME_ROOT/ndll/Android/"
+          test -s "$LIME_ROOT/ndll/Linux64/lime.ndll"
+          test -s "$LIME_ROOT/ndll/Linux64/lime.hdll"
+
       - name: Configure Android
         run: |
           haxelib run lime setup -alias -y

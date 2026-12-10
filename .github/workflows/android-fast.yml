@@ -169,27 +169,22 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-android-
 
-      - name: Build host Lime CFFI from source (Linux)
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$LIME_DIR"
-          haxelib run lime rebuild cpp -nocolor -release
-          test -s "$LIME_DIR/ndll/Linux64/lime.ndll"
-          test -s "$LIME_DIR/ndll/Linux64/lime.hdll"
-
       - name: Verify and install prebuilt Lime CFFI
         shell: bash
         run: |
           set -euo pipefail
+          test -s building/lime-native/Linux64/lime.hdll
+          test -s building/lime-native/Linux64/lime.ndll
           test -s building/lime-native/Android/liblime-64.so
           test -s building/lime-native/Android/liblime-64.so.hash
           test -s building/lime-native/Android/liblime-v7.so
           test -s building/lime-native/Android/liblime-v7.so.hash
+          file building/lime-native/Linux64/lime.hdll building/lime-native/Linux64/lime.ndll
           file building/lime-native/Android/liblime-64.so building/lime-native/Android/liblime-v7.so
           readelf -h building/lime-native/Android/liblime-64.so | grep -q 'AArch64'
           readelf -h building/lime-native/Android/liblime-v7.so | grep -q 'ARM'
-          mkdir -p "$LIME_DIR/ndll/Android"
+          mkdir -p "$LIME_DIR/ndll/Linux64" "$LIME_DIR/ndll/Android"
+          cp -av building/lime-native/Linux64/. "$LIME_DIR/ndll/Linux64/"
           cp -av building/lime-native/Android/liblime-64.so* "$LIME_DIR/ndll/Android/"
           cp -av building/lime-native/Android/liblime-v7.so* "$LIME_DIR/ndll/Android/"
 

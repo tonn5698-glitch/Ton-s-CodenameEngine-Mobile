@@ -8,13 +8,6 @@ name: Android Build (fast cache)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'source/**'
-      - 'assets/**'
-      - 'Project.xml'
-      - '.github/workflows/android-fast.yml'
 
 concurrency:
   group: android-fast-${{ github.ref }}

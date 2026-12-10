@@ -127,6 +127,12 @@ jobs:
           # Re-assert the selected fork after dependency setup.
           haxelib dev lime "$LIME_DIR"
 
+      - name: Rebuild hxcpp (lime linked from source)
+        shell: bash
+        run: |
+          set -euo pipefail
+          haxelib run lime rebuild hxcpp
+
       - name: Select cached Git library versions
         shell: bash
         run: |

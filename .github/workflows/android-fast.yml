@@ -67,7 +67,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          LIME_SHA="$(git ls-remote https://github.com/CodenameCrew/cne-lime.git refs/heads/cne | awk 'NR == 1 { print $1 }')"
+          LIME_SHA="1376c66fc5ca7a040b368d3117e4308f6eafcc3d"
           test -n "$LIME_SHA"
           echo "LIME_SHA=$LIME_SHA" >> "$GITHUB_ENV"
 
@@ -83,7 +83,7 @@ jobs:
         if: steps.lime-source-cache.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
-          repository: CodenameCrew/cne-lime
+          repository: tonn5698-glitch/cne-lime
           ref: ${{ env.LIME_SHA }}
           path: vendor/cne-lime
           fetch-depth: 1
@@ -100,7 +100,7 @@ jobs:
           test "$(git -C "$LIME_DIR" rev-parse HEAD)" = "$LIME_SHA"
           LIME_REMOTE="$(git -C "$LIME_DIR" remote get-url origin)"
           case "$LIME_REMOTE" in
-            *CodenameCrew/cne-lime*) ;;
+            *tonn5698-glitch/cne-lime*) ;;
             *) echo "Unexpected Lime source: $LIME_REMOTE"; exit 1 ;;
           esac
           haxelib dev lime "$LIME_DIR"
@@ -169,22 +169,27 @@ jobs:
           restore-keys: |
             gradle-${{ runner.os }}-android-
 
+      - name: Build host Lime CFFI from source (Linux)
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$LIME_DIR"
+          haxelib run lime rebuild cpp -nocolor -release
+          test -s "$LIME_DIR/ndll/Linux64/lime.ndll"
+          test -s "$LIME_DIR/ndll/Linux64/lime.hdll"
+
       - name: Verify and install prebuilt Lime CFFI
         shell: bash
         run: |
           set -euo pipefail
-          test -s building/lime-native/Linux64/lime.hdll
-          test -s building/lime-native/Linux64/lime.ndll
           test -s building/lime-native/Android/liblime-64.so
           test -s building/lime-native/Android/liblime-64.so.hash
           test -s building/lime-native/Android/liblime-v7.so
           test -s building/lime-native/Android/liblime-v7.so.hash
-          file building/lime-native/Linux64/lime.hdll building/lime-native/Linux64/lime.ndll
           file building/lime-native/Android/liblime-64.so building/lime-native/Android/liblime-v7.so
           readelf -h building/lime-native/Android/liblime-64.so | grep -q 'AArch64'
           readelf -h building/lime-native/Android/liblime-v7.so | grep -q 'ARM'
-          mkdir -p "$LIME_DIR/ndll/Linux64" "$LIME_DIR/ndll/Android"
-          cp -av building/lime-native/Linux64/. "$LIME_DIR/ndll/Linux64/"
+          mkdir -p "$LIME_DIR/ndll/Android"
           cp -av building/lime-native/Android/liblime-64.so* "$LIME_DIR/ndll/Android/"
           cp -av building/lime-native/Android/liblime-v7.so* "$LIME_DIR/ndll/Android/"
 

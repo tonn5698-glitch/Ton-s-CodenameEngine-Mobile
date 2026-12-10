@@ -4,16 +4,6 @@ name: Android Build (fast cache)
 # Lime Haxe sources are cached by exact upstream commit; Lime itself is never rebuilt.
 on:
   workflow_dispatch:
-  push:
-    branches: [master, main]
-    paths:
-      - 'source/**'
-      - 'assets/**'
-      - 'Project.xml'
-      - 'building/libs-mobile.xml'
-      - 'building/lime-native/Android/**'
-      - 'building/lime-native/Linux64/**'
-      - '.github/workflows/android-fast.yml'
 
 concurrency:
   group: android-fast-${{ github.ref }}

@@ -1,19 +1,18 @@
 name: Android Build (fast cache)
 
-# Same flow as the official android.yml, with the caching approach from PsychEngine-Custom:
-# - haxelib cache keyed by Project.xml + this workflow (no mixed restore)
-# - hxcpp content-addressed compile cache (reuses objects across clean runners)
-# - gradle cache keyed by gradle files
-# Trigger manually, or on push to main when source/assets/Project.xml change.
-
+# Reuses compiler/dependency caches, including failed-build outputs.
+# Lime Haxe sources are cached by exact upstream commit; Lime itself is never rebuilt.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [master, main]
     paths:
       - 'source/**'
       - 'assets/**'
       - 'Project.xml'
+      - 'building/libs-mobile.xml'
+      - 'building/lime-native/Android/**'
+      - 'building/lime-native/Linux64/**'
       - '.github/workflows/android-fast.yml'
 
 concurrency:
@@ -28,8 +27,9 @@ jobs:
   build:
     name: Android Build (fast cache)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Checkout
+      - name: Checkout project
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -39,6 +39,9 @@ jobs:
         with:
           haxe-version: ${{ env.HAXE_VERSION }}
 
+      - name: Configure haxelib directory
+        run: haxelib setup "$HOME/haxelib"
+
       - name: Setup Android NDK
         id: setup-ndk
         uses: nttld/setup-ndk@v1
@@ -47,71 +50,178 @@ jobs:
           add-to-path: true
           local-cache: true
 
-      # Haxelib is keyed by the exact dependency definition. No restore-keys:
-      # never reuse libraries installed from different Project.xml content.
-      - name: Cache haxelib
-        uses: actions/cache@v4
+      # Cache key is unique per run so cache/save can preserve new files even after a failed build.
+      - name: Restore haxelib dependencies
+        id: haxelib-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/haxelib
             ~/.haxelib
             .haxelib
-          key: haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ hashFiles('Project.xml', '.github/workflows/android-fast.yml') }}
-
-      # hxcpp hashes source + flags, so regenerated C++ can still reuse compiled objects.
-      - name: Configure hxcpp compile cache
-        run: |
-          echo "HXCPP_COMPILE_CACHE=$RUNNER_TEMP/hxcpp-cache" >> "$GITHUB_ENV"
-          echo "HXCPP_CACHE_MB=2000" >> "$GITHUB_ENV"
-
-      - name: Cache hxcpp compile cache
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/hxcpp-cache
-          key: hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-
+            haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-
 
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            export/release/android/bin/.gradle
-          key: gradle-${{ runner.os }}-android-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            gradle-${{ runner.os }}-android-
-
-      - name: Install libraries
-        run: haxe -cp commandline -D analyzer-optimize --run Main setup -s
-
-      - name: Fix haxelib to git versions
+      - name: Resolve CNE Lime source revision
+        shell: bash
         run: |
+          set -euo pipefail
+          LIME_SHA="$(git ls-remote https://github.com/CodenameCrew/cne-lime.git refs/heads/cne | awk 'NR == 1 { print $1 }')"
+          test -n "$LIME_SHA"
+          echo "LIME_SHA=$LIME_SHA" >> "$GITHUB_ENV"
+
+      # Only the Haxe source checkout is cached. No haxelib git/install or Lime rebuild.
+      - name: Restore CNE Lime source
+        id: lime-source-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: vendor/cne-lime
+          key: cne-lime-source-${{ runner.os }}-${{ env.LIME_SHA }}
+
+      - name: Checkout CNE Lime source on cache miss
+        if: steps.lime-source-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: CodenameCrew/cne-lime
+          ref: ${{ env.LIME_SHA }}
+          path: vendor/cne-lime
+          fetch-depth: 1
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Verify and select the cached CNE Lime source
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIME_DIR="$GITHUB_WORKSPACE/vendor/cne-lime"
+          test -f "$LIME_DIR/haxelib.json"
+          test -d "$LIME_DIR/src"
+          test "$(git -C "$LIME_DIR" rev-parse HEAD)" = "$LIME_SHA"
+          LIME_REMOTE="$(git -C "$LIME_DIR" remote get-url origin)"
+          case "$LIME_REMOTE" in
+            *CodenameCrew/cne-lime*) ;;
+            *) echo "Unexpected Lime source: $LIME_REMOTE"; exit 1 ;;
+          esac
+          haxelib dev lime "$LIME_DIR"
+          haxelib path lime | grep -F "$LIME_DIR/src"
+          echo "LIME_DIR=$LIME_DIR" >> "$GITHUB_ENV"
+
+      - name: Save CNE Lime source cache
+        if: always() && steps.lime-source-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: vendor/cne-lime
+          key: cne-lime-source-${{ runner.os }}-${{ env.LIME_SHA }}
+
+      # Use the mobile dependency list, but omit Lime because its source is already linked above.
+      - name: Install remaining mobile libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed '/<git name="lime" /d' building/libs-mobile.xml > "$RUNNER_TEMP/libs-android-fast.xml"
+          haxe -cp commandline -D analyzer-optimize --run Main setup -s --lib="$RUNNER_TEMP/libs-android-fast.xml"
+          for lib in hxcpp openfl flixel flixel-addons flixel-animate hscript-improved hxWebSockets hxvlc; do
+            haxelib path "$lib" >/dev/null
+          done
+          # Re-assert the selected fork after dependency setup.
+          haxelib dev lime "$LIME_DIR"
+
+      - name: Select cached Git library versions
+        shell: bash
+        run: |
+          set -euo pipefail
           haxelib set hxcpp git
           haxelib set flixel git
           haxelib set flixel-addons git
           haxelib set flixel-animate git
           haxelib set hxdiscord_rpc git
 
-      # Always install the repository's prebuilt Linux x86_64 Lime CFFI files.
-      # Do not build Lime here and do not cache this directory.
-      - name: Install prebuilt Lime native CFFI
+      - name: Configure hxcpp compile cache
         run: |
-          rm -rf .haxelib/lime/git/ndll/Linux64
-          mkdir -p .haxelib/lime/git/ndll/Linux64
-          cp -av building/lime-native/Linux64/. .haxelib/lime/git/ndll/Linux64/
+          echo "HXCPP_COMPILE_CACHE=$RUNNER_TEMP/hxcpp-cache" >> "$GITHUB_ENV"
+          echo "HXCPP_CACHE_MB=2000" >> "$GITHUB_ENV"
+
+      - name: Restore hxcpp compile cache
+        id: hxcpp-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/hxcpp-cache
+          key: hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-
+
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            export/release/android/bin/.gradle
+          key: gradle-${{ runner.os }}-android-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gradle-${{ runner.os }}-android-
+
+      - name: Verify and install prebuilt Lime CFFI
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s building/lime-native/Linux64/lime.hdll
+          test -s building/lime-native/Linux64/lime.ndll
+          test -s building/lime-native/Android/liblime-64.so
+          test -s building/lime-native/Android/liblime-64.so.hash
+          test -s building/lime-native/Android/liblime-v7.so
+          test -s building/lime-native/Android/liblime-v7.so.hash
+          file building/lime-native/Linux64/lime.hdll building/lime-native/Linux64/lime.ndll
+          file building/lime-native/Android/liblime-64.so building/lime-native/Android/liblime-v7.so
+          readelf -h building/lime-native/Android/liblime-64.so | grep -q 'AArch64'
+          readelf -h building/lime-native/Android/liblime-v7.so | grep -q 'ARM'
+          mkdir -p "$LIME_DIR/ndll/Linux64" "$LIME_DIR/ndll/Android"
+          cp -av building/lime-native/Linux64/. "$LIME_DIR/ndll/Linux64/"
+          cp -av building/lime-native/Android/liblime-64.so* "$LIME_DIR/ndll/Android/"
+          cp -av building/lime-native/Android/liblime-v7.so* "$LIME_DIR/ndll/Android/"
 
       - name: Configure Android
+        shell: bash
         run: |
+          set -euo pipefail
           haxelib run lime setup -alias -y
-          haxelib run lime config ANDROID_SDK $ANDROID_HOME
-          haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_HOME
-          haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
+          haxelib run lime config ANDROID_SDK "$ANDROID_HOME"
+          haxelib run lime config ANDROID_NDK_ROOT "$ANDROID_NDK_HOME"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME_17_X64"
           haxelib run lime config ANDROID_SETUP true
 
-      - name: Compile
-        run: haxelib run lime build android -final -D ONLY_ARM64
+      - name: Compile Android
+        run: haxelib run lime build android -final
+
+      # Save caches even if compilation failed, so the next attempt can reuse partial work.
+      - name: Save haxelib dependency cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/haxelib
+            ~/.haxelib
+            .haxelib
+          key: haxelib-${{ runner.os }}-${{ env.HAXE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save hxcpp compile cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/hxcpp-cache
+          key: hxcpp-compile-${{ runner.os }}-android-${{ env.HAXE_VERSION }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Save Gradle cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            export/release/android/bin/.gradle
+          key: gradle-${{ runner.os }}-android-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -119,3 +229,4 @@ jobs:
           name: Codename Engine Android (fast)
           path: export/release/android/bin/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 14

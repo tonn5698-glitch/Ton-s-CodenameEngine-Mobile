@@ -305,4 +305,18 @@
 	<!--<haxedef name="HXCPP_ALIGN_ALLOC"/>--> <!--hxcpp.h(71): warning C4005: 'HXCPP_ALIGN_ALLOC': macro redefinition-->
 
 	<haxedef name="analyzer-optimize" unless="debug"/>
+	<!-- Android: expose the engine data folder as a Files-app root ("CodenameEngine") -->
+	<java path="android-documents/src/main/java/com/yoshman29/codenameengine/docs/CneDocumentsProvider.java" if="android" />
+	<config type="android.application" if="android">
+		<provider
+			android:name="com.yoshman29.codenameengine.docs.CneDocumentsProvider"
+			android:authorities="com.yoshman29.codenameengine.documents"
+			android:exported="true"
+			android:grantUriPermissions="true"
+			android:permission="android.permission.MANAGE_DOCUMENTS">
+			<intent-filter>
+				<action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+			</intent-filter>
+		</provider>
+	</config>
 </project>

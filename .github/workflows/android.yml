@@ -48,6 +48,25 @@ jobs:
         run: |
           haxe -cp commandline -D analyzer-optimize --run Main setup -s
 
+      - name: Cache Lime tool binaries (tools.n, svg.n)
+        id: lime-tools-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .haxelib/lime/git/tools/tools.n
+            .haxelib/lime/git/svg.n
+          key: lime-tools-${{ hashFiles('.haxelib/lime/git/tools/**/*.hx', '.haxelib/lime/git/tools/**/*.hxml') }}
+
+      - name: Build Lime tool binaries from source
+        if: steps.lime-tools-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd .haxelib/lime/git/tools && haxe tools.hxml)
+          (cd .haxelib/lime/git/tools && haxe svg.hxml)
+          test -s .haxelib/lime/git/tools/tools.n
+          test -s .haxelib/lime/git/svg.n
+
       - name: Install prebuilt Lime binaries
         shell: bash
         run: |

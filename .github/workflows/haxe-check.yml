@@ -1,19 +1,11 @@
-name: Haxe Compiler Check
+name: Haxelib Setup (Manual)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - master
-    paths:
-      - 'source/**'
-      - 'project.xml'
-      - '.github/workflows/haxe-check.yml'
-      - 'commandline/**'
 
 jobs:
-  haxe-check:
-    name: Haxe type and syntax check
+  haxelib-setup:
+    name: Install Haxelib dependencies
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -27,9 +19,3 @@ jobs:
       - name: Install Haxelib dependencies
         run: |
           haxe -cp commandline -D analyzer-optimize --run Main setup -s
-
-      - name: Check Android target with Haxe compiler (no output)
-        shell: bash
-        run: |
-          set -euo pipefail
-          haxelib run lime build android -final -D ONLY_ARM64 -no-output

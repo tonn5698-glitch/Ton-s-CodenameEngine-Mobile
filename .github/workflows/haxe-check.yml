@@ -1,15 +1,17 @@
-name: Haxelib Setup (Manual)
+name: Haxe Compiler Check
 
 on:
   workflow_dispatch:
 
 jobs:
-  haxelib-setup:
-    name: Install Haxelib dependencies
+  haxe-check:
+    name: Haxe type and syntax check (Android target)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Haxe
         uses: krdlab/setup-haxe@v2
@@ -19,3 +21,19 @@ jobs:
       - name: Install Haxelib dependencies
         run: |
           haxe -cp commandline -D analyzer-optimize --run Main setup -s
+
+      - name: Provide prebuilt Lime native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIME_ROOT="$GITHUB_WORKSPACE/.haxelib/lime/git"
+          test -d "$LIME_ROOT" || { echo "Lime dependency was not installed by the project setup"; exit 1; }
+          mkdir -p "$LIME_ROOT/ndll/Linux64"
+          cp -av building/lime-native/Linux64/. "$LIME_ROOT/ndll/Linux64/"
+          test -s "$LIME_ROOT/ndll/Linux64/lime.ndll"
+          test -s "$LIME_ROOT/ndll/Linux64/lime.hdll"
+
+      - name: Run Haxe compiler check (no APK output)
+        run: |
+          set -euo pipefail
+          haxelib run lime build android -final -D ONLY_ARM64 -no-output

@@ -1,21 +1,68 @@
-name: Haxelib Setup (Manual)
+name: Haxe Compiler Check
 
 on:
   workflow_dispatch:
 
 jobs:
-  haxelib-setup:
-    name: Install Haxelib dependencies
+  haxe-check:
+    name: Full Haxe source compiler check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Setup Haxe
+      - name: Setup Haxe compiler
         uses: krdlab/setup-haxe@v2
         with:
           haxe-version: 4.3.7
 
-      - name: Install Haxelib dependencies
+      - name: Restore Haxelib dependency cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            .haxelib/
+            ~/.haxelib/
+          key: haxe-${{ runner.os }}-${{ hashFiles('building/libs.xml', 'project.xml') }}
+          restore-keys: |
+            haxe-${{ runner.os }}-
+
+      - name: Install project Haxelib dependencies
+        run: haxe -cp commandline -D analyzer-optimize --run Main setup -s
+
+      - name: Select project library versions
         run: |
-          haxe -cp commandline -D analyzer-optimize --run Main setup -s
+          haxelib set lime git
+          haxelib set hxcpp git
+          haxelib set flixel git
+          haxelib set flixel-addons git
+          haxelib set flixel-animate git
+          haxelib set hxdiscord_rpc git
+
+      - name: Install prebuilt Lime native binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIME_ROOT="$GITHUB_WORKSPACE/.haxelib/lime/git"
+          test -d "$LIME_ROOT" || { echo "Lime dependency was not installed"; exit 1; }
+          mkdir -p "$LIME_ROOT/ndll/Linux64" "$LIME_ROOT/ndll/Android"
+          cp -av building/lime-native/Linux64/. "$LIME_ROOT/ndll/Linux64/"
+          cp -av building/lime-native/Android/. "$LIME_ROOT/ndll/Android/"
+          test -s "$LIME_ROOT/ndll/Linux64/lime.ndll"
+
+      - name: Setup Android build environment
+        uses: nttld/setup-ndk@main
+        with:
+          ndk-version: r25c
+
+      - name: Configure Lime Android target
+        run: |
+          haxelib run lime setup -alias -y
+          haxelib run lime config ANDROID_SDK "$ANDROID_HOME"
+          haxelib run lime config ANDROID_NDK_ROOT "$ANDROID_NDK_HOME"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME_17_X64"
+          haxelib run lime config ANDROID_SETUP true
+
+      - name: Compile-check all Android Haxe source (no APK output)
+        run: haxelib run lime build android -final -D ONLY_ARM64 -no-output

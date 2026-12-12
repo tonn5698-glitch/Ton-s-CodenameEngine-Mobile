@@ -1,0 +1,21 @@
+name: Haxelib Setup (Manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  haxelib-setup:
+    name: Install Haxelib dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Haxe
+        uses: krdlab/setup-haxe@v2
+        with:
+          haxe-version: 4.3.7
+
+      - name: Install Haxelib dependencies
+        run: |
+          haxe -cp commandline -D analyzer-optimize --run Main setup -s

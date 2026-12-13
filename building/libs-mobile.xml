@@ -21,6 +21,7 @@
 		<lib name="hxWebSockets"/>
 
 		<!-- Other Libraries -->
+		<git name="extension-androidtools" url="https://github.com/MAJigsaw77/extension-androidtools" skipDeps="true"/>
 		<git name="hxdiscord_rpc" url="https://github.com/CodenameCrew/cne-hxdiscord_rpc" ref="old" skipDeps="true"/>
 		<git name="hxvlc" url="https://github.com/CodenameCrew/cne-hxvlc" skipDeps="true"/>
 		<git name="funkin-modchart" url="https://github.com/CodenameCrew/FunkinModchart" skipDeps="true"/>
@@ -48,7 +49,7 @@
 	<if cond="build-lime">
 		<print pretty="true">Rebuilding Lime...</print>
 
-		<!-- Build lime -->
+		<!-- Build Lime -->
 		<cmd inLib="lime" dir="tools" cmd="haxe tools.hxml"/>
 		<cmd inLib="lime" cmd="haxelib run lime rebuild $PLATFORM -nocolor -nocffi -release"/>
 	</if>

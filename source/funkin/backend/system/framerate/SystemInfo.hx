@@ -9,8 +9,8 @@ import cpp.UInt64;
 #end
 #if android
 import extension.androidtools.os.Build;
-import extension.androidtools.os.VERSION;
-import extension.androidtools.os.VERSION_CODES;
+import extension.androidtools.os.Build.VERSION;
+import extension.androidtools.os.Build.VERSION_CODES;
 #end
 
 using StringTools;

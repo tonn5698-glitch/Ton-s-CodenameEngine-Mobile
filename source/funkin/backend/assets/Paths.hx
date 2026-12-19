@@ -28,7 +28,13 @@ class Paths
 
 	public static function init() {
 		FlxG.signals.preStateSwitch.add(function() {
-			tempFramesCache.clear();
+			// Keep frames whose graphic is still alive so the next state reuses them;
+			// drop only entries whose graphic was released (getFrames re-validates anyway).
+			var dead:Array<String> = [];
+			for (k => f in tempFramesCache) {
+				if (f == null || f.parent == null || f.parent.bitmap == null) dead.push(k);
+			}
+			for (k in dead) tempFramesCache.remove(k);
 		});
 	}
 

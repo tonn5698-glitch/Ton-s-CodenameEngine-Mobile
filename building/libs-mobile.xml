@@ -9,7 +9,7 @@
 		<!-- Hxcpp & OpenFL & Lime (Required for Flixel) -->
 		<git name="hxcpp" url="https://github.com/CodenameCrew/cne-hxcpp"/>
 		<git name="openfl" url="https://github.com/CodenameCrew/cne-openfl" ref="cne" skipDeps="true"/>
-		<git name="lime" url="https://github.com/CodenameCrew/cne-lime" ref="cne" skipDeps="true"/>
+		<git name="lime" url="https://github.com/tonn5698-glitch/cne-lime" ref="cne" skipDeps="true"/>
 
 		<!-- Flixel -->
 		<git name="flixel" url="https://github.com/CodenameCrew/cne-flixel" ref="cne" skipDeps="true"/>
@@ -21,6 +21,7 @@
 		<lib name="hxWebSockets"/>
 
 		<!-- Other Libraries -->
+		<git name="extension-androidtools" url="https://github.com/MAJigsaw77/extension-androidtools" skipDeps="true"/>
 		<git name="hxdiscord_rpc" url="https://github.com/CodenameCrew/cne-hxdiscord_rpc" ref="old" skipDeps="true"/>
 		<git name="hxvlc" url="https://github.com/CodenameCrew/cne-hxvlc" skipDeps="true"/>
 		<git name="funkin-modchart" url="https://github.com/CodenameCrew/FunkinModchart" skipDeps="true"/>
@@ -42,14 +43,13 @@
 
 		<!-- Build hxcpp -->
 		<cmd inLib="hxcpp" dir="tools/hxcpp" cmd="haxe compile.hxml" />
-		<cmd inLib="lime" cmd="haxelib run lime rebuild hxcpp"/>
 	</if>
 
 	<!-- Lime Building -->
 	<if cond="build-lime">
 		<print pretty="true">Rebuilding Lime...</print>
 
-		<!-- Build lime -->
+		<!-- Build Lime -->
 		<cmd inLib="lime" dir="tools" cmd="haxe tools.hxml"/>
 		<cmd inLib="lime" cmd="haxelib run lime rebuild $PLATFORM -nocolor -nocffi -release"/>
 	</if>

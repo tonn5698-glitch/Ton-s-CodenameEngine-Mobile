@@ -71,6 +71,7 @@ class ModsFolder {
 	 */
 	public static function switchMod(mod:String) {
 		Options.lastLoadedMod = currentModFolder = mod;
+		if (mod != null) modsPath = findModRoot(mod);
 		reloadMods();
 		if(mod == null) {
 			mod = "(default)";
@@ -130,17 +131,46 @@ class ModsFolder {
 		return [];
 	}
 
+	/**
+	 * Mod roots, searched in order: app data first (Android/data/<pkg>/files/mods/),
+	 * then /sdcard/.CodenameEngine/mods/. Non-mobile targets use modsPath only.
+	 */
+	public static function getModsRoots():Array<String> {
+		#if mobile
+		return [MobileUtil.getDirectory() + "mods/", "/sdcard/.CodenameEngine/mods/"];
+		#else
+		return [modsPath];
+		#end
+	}
+
+	/**
+	 * Returns the first mod root that contains `mod` (folder or zip). Falls back to the first root.
+	 */
+	public static function findModRoot(mod:String):String {
+		for (root in getModsRoots()) {
+			if (FileSystem.exists(root + mod)) return root;
+			for (ext in Flags.ALLOWED_ZIP_EXTENSIONS)
+				if (FileSystem.exists(root + mod + "." + ext)) return root;
+		}
+		return getModsRoots()[0];
+	}
+
 	public static function getModsList(?sortingOptions:ModSortingOptions):Array<String> {
 		var mods:Array<String> = [];
 		#if MOD_SUPPORT
-		final modsList:Array<String> = FileSystem.readDirectory(modsPath);
-
-		if (modsList == null || modsList.length <= 0) return mods;
-
-		for (modFolder in modsList) {
-			if (FileSystem.isDirectory(modsPath + modFolder)) mods.push(modFolder);
-			else if (Flags.ALLOWED_ZIP_EXTENSIONS.contains(Path.extension(modFolder))) mods.push(Path.withoutExtension(modFolder));
+		for (root in getModsRoots()) {
+			if (!FileSystem.exists(root)) continue;
+			final modsList:Array<String> = FileSystem.readDirectory(root);
+			if (modsList == null) continue;
+			for (modFolder in modsList) {
+				var name:String = null;
+				if (FileSystem.isDirectory(root + modFolder)) name = modFolder;
+				else if (Flags.ALLOWED_ZIP_EXTENSIONS.contains(Path.extension(modFolder))) name = Path.withoutExtension(modFolder);
+				if (name != null && !mods.contains(name)) mods.push(name);
+			}
 		}
+
+		if (mods.length <= 0) return mods;
 		
 		if (sortingOptions != null) {
 		    var sortForge:StringBuf = new StringBuf();

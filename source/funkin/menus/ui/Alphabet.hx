@@ -8,7 +8,6 @@ import flixel.animation.FlxAnimation;
 import flixel.util.FlxDirectionFlags;
 import flixel.math.FlxPoint;
 import flixel.math.FlxAngle;
-import flixel.FlxTypes;
 
 import haxe.xml.Access;
 
@@ -53,7 +52,7 @@ final class AlphabetLetterData {
 	public var startIndex:Int = 0;
 }
 
-enum abstract AlphabetAlignment(ByteUInt) from ByteUInt to ByteUInt {
+enum abstract AlphabetAlignment(Int) from Int to Int {
 	var LEFT;
 	var CENTER;
 	var RIGHT;
@@ -76,7 +75,7 @@ enum abstract AlphabetAlignment(ByteUInt) from ByteUInt to ByteUInt {
 		}
 }
 
-enum abstract CaseMode(ByteUInt) from ByteUInt to ByteUInt {
+enum abstract CaseMode(Int) from Int to Int {
 	var NONE;
 	var UPPER;
 	var LOWER;
@@ -91,7 +90,7 @@ enum abstract CaseMode(ByteUInt) from ByteUInt to ByteUInt {
 		}
 }
 
-enum abstract ColorMode(ByteInt) from ByteInt to ByteInt {
+enum abstract ColorMode(Int) from Int to Int {
 	var TINT = 0;
 	var OFFSET = 1;
 	var NONE = 2;
@@ -112,12 +111,12 @@ enum abstract ColorMode(ByteInt) from ByteInt to ByteInt {
 	}
 }
 
-enum abstract AlphabetRenderMode(ByteUInt) from ByteUInt to ByteUInt {
+enum abstract AlphabetRenderMode(Int) from Int to Int {
 	var DEFAULT = 0;
 	var MONOSPACE = 1;
 }
 
-enum abstract AdvanceMode(ByteUInt) from ByteUInt to ByteUInt {
+enum abstract AdvanceMode(Int) from Int to Int {
 	var EMPTY;
 	var GIVEN;
 	var AUTO;

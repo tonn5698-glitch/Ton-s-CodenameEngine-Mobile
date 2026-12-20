@@ -6,7 +6,7 @@ import openfl.Assets;
 class CustomShader extends FunkinShader {
 	@:isVar
 	public var path(get, set):String;
-	inline function get_path():String return path != null ? path : _fragmentFilePath + _vertexFilePath;
+	inline function get_path():String return path != null ? path : shaderFilePath;
 	inline function set_path(v:Null<String>):String return path = cast v;
 
 	public function new(name:String, ?glslVersion:String) {

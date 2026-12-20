@@ -338,7 +338,7 @@ class Flags {
 				Logs.warn("Blend Mode Extensions won't work in MOD_API_VERSION below than 2");
 			}
 			else {
-				DEFAULT_GLSL_VERSION = openfl.utils.GLSLSourceAssembler.getDefaultVersion();
+				DEFAULT_GLSL_VERSION = #if (android || mac || web) "100" #else "120" #end;
 			}
 		}
 		if (DEFAULT_SOUND_TIME_SCALED_PITCH == null) DEFAULT_SOUND_TIME_SCALED_PITCH = MOD_API_VERSION >= 2;

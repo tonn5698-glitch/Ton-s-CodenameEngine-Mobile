@@ -1,36 +1,47 @@
 package funkin.backend.shaders;
 
-import haxe.io.Path;
 import haxe.Exception;
+import haxe.io.Path;
 
 import hscript.IHScriptCustomBehaviour;
 
 import openfl.display.BitmapData;
-import openfl.display.Shader;
-import openfl.display.ShaderParameter;
-import openfl.display.ShaderParameterType;
-import openfl.display.ShaderPrecision;
 import openfl.display.ShaderInput;
-import openfl.display3D._internal.GLProgram;
-import openfl.display3D._internal.GLShader;
-import openfl.display3D.Program3D;
-import openfl.utils._internal.Log;
-import openfl.utils.GLSLSourceAssembler;
 
 import flixel.addons.display.FlxRuntimeShader;
 import flixel.graphics.FlxGraphic;
 import flixel.util.FlxSignal.FlxTypedSignal;
-import flixel.util.FlxStringUtil;
 
-@:access(openfl.display3D.Context3D)
-@:access(openfl.display3D.Program3D)
 @:access(openfl.display.ShaderInput)
 @:access(openfl.display.ShaderParameter)
 class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
+	private static var __instanceFields = Type.getInstanceFields(FunkinShader);
+	private static var INCLUDE_REGEX:EReg = ~/#(?:include|import)\s+(?|"([^"]+)"|'([^']+)'|<([^>]+)>|([^\s]+))/g;
+
 	public var onGLUpdate:FlxTypedSignal<Void->Void> = new FlxTypedSignal<Void->Void>();
+	public var onProcessGLData:FlxTypedSignal<(String, String)->Void> = new FlxTypedSignal<(String, String)->Void>();
+
+	public var shaderPrefix:String = "";
+	public var fragmentPrefix:String = "";
+	public var vertexPrefix:String = "";
+	public var glVersion(get, set):String;
+	public var glRawFragmentSource:String;
+	public var glRawVertexSource:String;
+	public var fileName:String = "FunkinShader";
+	public var fragFileName:String = "FunkinShader";
+	public var vertFileName:String = "FunkinShader";
+	public var shaderFilePath:String;
+
+	private var __fragmentFilePath:String;
+	private var __vertexFilePath:String;
+	private var __cancelNextProcessGLData:Bool = false;
+	private var __glVersion:String;
 
 	public function new(?fragmentSource:String, ?vertexSource:String, ?version:String) {
-		super(fragmentSource, vertexSource, version ?? (fragmentSource != null || vertexSource != null ? Flags.DEFAULT_GLSL_VERSION : null));
+		super();
+		glVersion = version ?? (fragmentSource != null || vertexSource != null ? Flags.DEFAULT_GLSL_VERSION : null);
+		if (fragmentSource != null) setFragmentSource(fragmentSource);
+		if (vertexSource != null) setVertexSource(vertexSource);
 	}
 
 	public static function fromFile(fragmentPath:String, ?vertexPath:String, ?version:String):FunkinShader {
@@ -38,27 +49,103 @@ class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
 	}
 
 	public function loadShaderFile(fragmentPath:String, ?vertexPath:String, ?version:String):FunkinShader {
-		if (vertexPath == null) {
-			final idx = fragmentPath.lastIndexOf(".");
-			if (idx == -1) vertexPath = fragmentPath;
-			else vertexPath = fragmentPath.substr(0, idx);
-		}
+		final useDefaultVertex = vertexPath == null;
+		if (useDefaultVertex) vertexPath = Path.withoutExtension(fragmentPath) + ".vert";
 
-		fragmentPath = FlxRuntimeShader._getPath(fragmentPath, false);
-		vertexPath = FlxRuntimeShader._getPath(vertexPath, true);
-		_fromFile(fragmentPath, vertexPath, version ?? (fragmentPath != null || vertexPath != null ? Flags.DEFAULT_GLSL_VERSION : null));
+		__fragmentFilePath = resolveShaderPath(fragmentPath);
+		__vertexFilePath = resolveShaderPath(vertexPath, useDefaultVertex);
+		if (__fragmentFilePath == null)
+			throw new Exception('Fragment shader file not found: $fragmentPath');
+		if (!useDefaultVertex && __vertexFilePath == null)
+			throw new Exception('Vertex shader file not found: $vertexPath');
+
+		shaderFilePath = __fragmentFilePath;
+		fileName = Path.withoutDirectory(Path.withoutExtension(__fragmentFilePath));
+		fragFileName = fileName;
+		vertFileName = __vertexFilePath == null ? fileName : Path.withoutDirectory(Path.withoutExtension(__vertexFilePath));
+		glVersion = version ?? Flags.DEFAULT_GLSL_VERSION;
+		setFragmentSource(expandIncludes(Assets.getText(__fragmentFilePath), []));
+		if (__vertexFilePath != null) setVertexSource(expandIncludes(Assets.getText(__vertexFilePath), []));
 
 		return this;
 	}
 
+	private static function resolveShaderPath(path:String, optional:Bool = false):String {
+		if (path == null) return null;
+		if (Assets.exists(path)) return path;
+		final resolved = Paths.getPath(path);
+		if (Assets.exists(resolved)) return resolved;
+		if (optional) return null;
+		return null;
+	}
+
+	private static function expandIncludes(source:String, included:Map<String, Bool>):String {
+		return INCLUDE_REGEX.map(source, function(regex:EReg):String {
+			var include = regex.matched(1);
+			if (include == null) include = regex.matched(2);
+			if (include == null) include = regex.matched(3);
+			if (include == null) include = regex.matched(4);
+
+			if (included.exists(include)) return '/* Recursive shader include: $include */';
+
+			var path = Paths.getPath(include);
+			if (!Assets.exists(path)) path = Paths.getPath('shaders/$include');
+			if (!Assets.exists(path)) {
+				Logs.warn('Failed to import shader $include');
+				return '/* Missing shader include: $include */';
+			}
+
+			included.set(include, true);
+			return expandIncludes(Assets.getText(path), included);
+		});
+	}
+
+	private function setFragmentSource(source:String):Void {
+		glRawFragmentSource = source;
+		glFragmentSource = withPrefix(source, false);
+	}
+
+	private function setVertexSource(source:String):Void {
+		if (source == null) return;
+		glRawVertexSource = source;
+		glVertexSource = withPrefix(source, true);
+	}
+
+	private function withPrefix(source:String, isVertex:Bool):String {
+		if (source == null) return null;
+		var versionDirective = "";
+		final versionRegex = ~/^\s*#version[^\r\n]*(?:\r?\n)?/;
+		if (versionRegex.match(source)) {
+			versionDirective = versionRegex.matched(0);
+			source = source.substr(versionRegex.matchedPos().len);
+		} else if (glVersion != null && glVersion.length > 0) {
+			versionDirective = '#version $glVersion\n';
+		}
+		var prefixes = "";
+		if (shaderPrefix != null && shaderPrefix.length > 0) prefixes += shaderPrefix + "\n";
+		final stagePrefix = isVertex ? vertexPrefix : fragmentPrefix;
+		if (stagePrefix != null && stagePrefix.length > 0) prefixes += stagePrefix + "\n";
+		return versionDirective + prefixes + source;
+	}
+
+	private function get_glVersion():String return __glVersion;
+
+	private function set_glVersion(value:String):String {
+		__glVersion = value;
+		if (glRawFragmentSource != null) glFragmentSource = withPrefix(glRawFragmentSource, false);
+		if (glRawVertexSource != null) glVertexSource = withPrefix(glRawVertexSource, true);
+		return value;
+	}
+
 	#if REGION /* IHScriptCustomBehaviour */
 	public function hget(name:String):Dynamic {
-		if (__glSourceDirty) __init();
+		if (__glSourceDirty) Reflect.fields(data);
 
-		if (__thisHasField(name) || __thisHasField('get_${name}')) return Reflect.getProperty(this, name);
-		else if (!Reflect.hasField(__data, name)) return null;
+		if (hasShaderField(name) || hasShaderField('get_${name}')) return Reflect.getProperty(this, name);
+		if (!Reflect.hasField(data, name)) return null;
 
-		final field:Dynamic = Reflect.field(__data, name);
+		final field:Dynamic = Reflect.field(data, name);
+		if (field == null) return null;
 
 		var cl:String = Type.getClassName(Type.getClass(field));
 
@@ -78,19 +165,20 @@ class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
 	}
 
 	public function hset(name:String, val:Dynamic):Dynamic {
-		if (__glSourceDirty) __init();
+		if (__glSourceDirty) Reflect.fields(data);
 
-		if (__thisHasField(name) || __thisHasField('set_${name}')) {
+		if (hasShaderField(name) || hasShaderField('set_${name}')) {
 			Reflect.setProperty(this, name, val);
 			return val;
 		}
-		else if (!Reflect.hasField(__data, name)) {
+		else if (!Reflect.hasField(data, name)) {
 			// ??? huh
-			Reflect.setField(__data, name, val);
+			Reflect.setField(data, name, val);
 			return val;
 		}
 
-		var field = Reflect.field(__data, name);
+		var field = Reflect.field(data, name);
+		if (field == null) return null;
 		var cl = Type.getClassName(Type.getClass(field));
 		var isNotNull = val != null;
 		// cant do "field is ShaderInput" for some reason
@@ -139,131 +227,40 @@ class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
 		super.__updateGL();
 	}
 
-	override function __createAssembler():Void {
-		__glSourceAssembler = new FunkinShaderSourceAssembler(this);
+	@:noCompletion private override function __processGLData(source:String, storageType:String):Void {
+		onProcessGLData.dispatch(source, storageType);
+		if (__cancelNextProcessGLData) {
+			__cancelNextProcessGLData = false;
+			return;
+		}
+		super.__processGLData(source, storageType);
 	}
 
 	override function toString():String {
-		return __cacheProgramId != null ? 'FunkinShader(${__cacheProgramId})' : 'FunkinShader';
+		return 'FunkinShader(${fileName})';
 	}
 
-	#if REGION /* Deprecated */
-	public var shaderPrefix:String = "";
-	public var fragmentPrefix:String = "";
-	public var vertexPrefix:String = "";
-	#end
-
 	#if REGION /* Backward Compatibility */
-	private static var __instanceFields = Type.getInstanceFields(FunkinShader);
-	private static var FRAGMENT_SHADER = 0;
-	private static var VERTEX_SHADER = 1;
-
-	public var fileName(get, set):String;
-	inline function get_fileName():String return _fragmentFilePath ?? _vertexFilePath ?? "FunkinShader";
-	inline function set_fileName(v:String):String return _fragmentFilePath = _vertexFilePath = v;
-
-	public var fragFileName(get, set):String;
-	inline function get_fragFileName():String return _fragmentFilePath ?? "FunkinShader";
-	inline function set_fragFileName(v:String):String return _fragmentFilePath = v;
-
-	public var vertFileName(get, set):String;
-	inline function get_vertFileName():String return _vertexFilePath ?? "FunkinShader";
-	inline function set_vertFileName(v:String):String return _vertexFilePath = v;
-
 	public var glslVer(get, set):String;
 	inline function get_glslVer():String return glVersion;
 	inline function set_glslVer(v:String):String return glVersion = v;
 
-	public var glRawFragmentSource(get, set):String;
-	inline function get_glRawFragmentSource():String return __glFragmentSourceRaw;
-	inline function set_glRawFragmentSource(v:String):String return __glFragmentSourceRaw = v;
+	function hasShaderField(name:String):Bool return __instanceFields.contains(name);
 
-	public var glRawVertexSource(get, set):String;
-	inline function get_glRawVertexSource():String return __glVertexSourceRaw;
-	inline function set_glRawVertexSource(v:String):String return __glVertexSourceRaw = v;
-
-	function thisHasField(v:String):Bool return __thisHasField(v);
-
-	function registerParameter(name:String, type:String, isUniform:Bool) {
-		__registerParameter(name, Shader.getParameterTypeFromGLSL(type, false), StringTools.startsWith(type, "sampler"), 1, null, isUniform, null);
-	}
-
-	// Unused... cne-openfl uses a different system
-	var __cancelNextProcessGLData:Bool = false;
-	public var onProcessGLData:FlxTypedSignal<(String, String)->Void> = new FlxTypedSignal<(String, String)->Void>();
-	#end
-}
-
-class FunkinShaderSourceAssembler extends FlxRuntimeShader.FlxShaderSourceAssembler {
-	final funkinParent:FunkinShader;
-
-	public function new(parent:FunkinShader) {
-		super(funkinParent = parent);
-	}
-
-	override function __appendIncludes(source:String, isVertex:Bool, ?includedKeys:Map<String, Bool>):String
-	{
-		if (includedKeys == null) includedKeys = [];
-
-		source = GLSLSourceAssembler.__getIncludeFinder().map(source, (regex:EReg) ->
-		{
-			var key = regex.matched(1);
-			if (includedKeys.get(key)) return '/*Recursive include $key*/\n';
-
-			var include = __getIncludeSource(key, isVertex);
-			if (include == null) return '/*Unknown include $key*/\n';
-
-			includedKeys.set(key, true);
-			return '/*include $key*/\n' + __appendIncludes(include, isVertex, includedKeys);
-		});
-
-		return __getImportCompatibilityFinder().map(source, (regex:EReg) ->
-		{
-			var key = regex.matched(1);
-			if (includedKeys.get(key)) return '/*Recursive import $key*/\n';
-
-			var include = __getIncludeSource(key, isVertex);
-			if (include == null) return '/*Unknown import $key*/\n';
-
-			includedKeys.set(key, true);
-			return '/*import $key*/\n' + __appendIncludes(include, isVertex, includedKeys);
-		});
-	}
-
-	override function __getIncludeSource(include:String, fromVertex:Bool):Null<String> {
-		final path = Paths.getPath('shaders/' + include);
-		if (Assets.exists(path)) return Assets.getText(path);
-
-		final fallback = __getIncludeSource(include, fromVertex);
-		if (fallback != null) return fallback;
-
-		Logs.traceColored([
-			Logs.logText('[Shader] ', RED),
-			Logs.logText('Failed to import shader $include', RED),
-		]);
-		return null;
-	}
-
-	override function __appendPrefix(source:String, versionNumber:Int, versionProfile:String, extensions:Map<String, String>, isVertex:Bool,
-			precisionHint:Null<ShaderPrecision>):String
-	{
-		var result = super.__appendPrefix(null, versionNumber, versionProfile, extensions, isVertex, precisionHint) + "\n";
-
-		result += funkinParent.shaderPrefix + "\n" + (isVertex ? funkinParent.vertexPrefix : funkinParent.fragmentPrefix) + "\n";
-
-		if (source != null) {
-			if (!isVertex && versionNumber >= 300 && versionProfile != "compatibility" && !StringTools.contains(source, "out vec4")) {
-				result += "out vec4 openfl_FragColor;\n";
-			}
-			result += source;
+	function registerParameter(name:String, type:String, isUniform:Bool):Void {
+		final declaration = '${isUniform ? "uniform" : "attribute"} $type $name;';
+		final target = isUniform ? glFragmentSource : glVertexSource;
+		if (target != null && target.indexOf(declaration) >= 0) return;
+		if (isUniform) {
+			glRawFragmentSource = (glRawFragmentSource ?? glFragmentSource ?? "") + '\n$declaration\n';
+			setFragmentSource(glRawFragmentSource);
+		} else {
+			glRawVertexSource = (glRawVertexSource ?? glVertexSource ?? "") + '\n$declaration\n';
+			setVertexSource(glRawVertexSource);
 		}
-
-		return result;
 	}
 
-	private static inline function __getImportCompatibilityFinder():EReg {
-		return ~/#import\s+(?|"([^"]+)"|'([^']+)'|<(.*)>|([^\s]+))/g;
-	}
+	#end
 }
 
 #if REGION /* Backward Compatibility */

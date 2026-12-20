@@ -49,9 +49,7 @@ class UpdateUtil {
 
 	public static function getNameOfUpdateExecutable():String
 	{
-		var target:String = #if windows "windows.exe" #end
-							#if mac "mac" #end
-							#if linux "linux" #end;
+		var target:String = #if windows "windows.exe" #elseif mac "mac" #elseif linux "linux" #else "android" #end;
 		return 'update-${target}';
 	}
 

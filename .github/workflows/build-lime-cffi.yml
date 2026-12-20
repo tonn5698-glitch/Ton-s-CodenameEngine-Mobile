@@ -1,4 +1,4 @@
-name: Build Lime CFFI (Linux x86_64)
+name: Build Stock Lime CFFI (Linux x86_64)
 
 on:
   workflow_dispatch:
@@ -6,19 +6,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: lime-cffi-linux-x86_64
-  cancel-in-progress: false
-
 jobs:
   build:
-    name: Compile CNE Lime native libraries
+    name: Compile upstream Lime native libraries
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      HXCPP_CXX_STANDARD: "23"
+    timeout-minutes: 60
     steps:
-      - name: Checkout project
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Haxe
@@ -31,8 +25,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkg-config git curl \
-            libdbus-1-dev \
-            libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
+            libdbus-1-dev libwayland-dev libwayland-bin wayland-protocols libxkbcommon-dev \
             libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dev libglu1-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxss-dev libxxf86vm-dev \
@@ -41,113 +34,35 @@ jobs:
             libfontconfig1-dev libfreetype6-dev libjpeg-dev libpng-dev \
             libvorbis-dev libogg-dev libflac-dev libmpg123-dev
 
-      - name: Verify C++23 compiler
-        run: |
-          g++ --version
-          printf 'int main() {}\n' | g++ -std=c++23 -x c++ - -o /tmp/cxx23-check
-          /tmp/cxx23-check
-
-      - name: Install CNE Lime and build tools
-        run: |
-          haxelib setup "$HOME/haxelib"
-          haxelib install hxp --quiet
-          haxelib install format --quiet
-          haxelib install svg --quiet
-          haxelib git lime https://github.com/CodenameCrew/cne-lime cne
-          haxelib install hxcpp
-
-      - name: Prepare SDL Wayland protocol sources
+      - name: Install stock Lime dependencies
         shell: bash
         run: |
           set -euo pipefail
-          LIME_SRC="$(haxelib path lime | grep -m1 '/src/$' || true)"
-          test -n "$LIME_SRC"
-          LIME_DIR="${LIME_SRC%/src/}"
-          if [ -d "$LIME_DIR/.git" ]; then
-            git -C "$LIME_DIR" submodule update --init --recursive
-          fi
-          SDL_DIR="$LIME_DIR/project/lib/sdl"
-          PROTOCOL_DIR="$SDL_DIR/wayland-protocols"
-          OUTPUT_DIR="$SDL_DIR/wayland-generated-protocols"
-          if [ -d "$PROTOCOL_DIR" ]; then
-            mkdir -p "$OUTPUT_DIR"
-            shopt -s nullglob
-            xml_files=("$PROTOCOL_DIR"/*.xml)
-            for xml in "${xml_files[@]}"; do
-              protocol="$(basename "$xml" .xml)"
-              wayland-scanner client-header "$xml" "$OUTPUT_DIR/${protocol}-client-protocol.h"
-              wayland-scanner private-code "$xml" "$OUTPUT_DIR/${protocol}-client-protocol.c"
-            done
-          fi
-          for required in single-pixel-buffer-v1-client-protocol.c input-timestamps-unstable-v1-client-protocol.c; do
-            if [ ! -s "$OUTPUT_DIR/$required" ]; then
-              echo "Missing generated Wayland source: $OUTPUT_DIR/$required"
-              find "$SDL_DIR" -type f -name '*.xml' | head -80 || true
-              exit 1
-            fi
-          done
+          mkdir -p "$GITHUB_WORKSPACE/.haxelib"
+          export HAXELIB_PATH="$GITHUB_WORKSPACE/.haxelib"
+          echo "HAXELIB_PATH=$HAXELIB_PATH" >> "$GITHUB_ENV"
+          haxe -cp commandline -D analyzer-optimize --run Main setup -si --lib=building/libs.xml
 
-      - name: Force C++23 in Lime native build configuration
+      - name: Build upstream Lime CFFI
         shell: bash
         run: |
           set -euo pipefail
-          LIME_SRC="$(haxelib path lime | grep -m1 '/src/$' || true)"
-          test -n "$LIME_SRC"
-          LIME_DIR="${LIME_SRC%/src/}"
-          BUILD_XML="$LIME_DIR/project/Build.xml"
-          test -s "$BUILD_XML"
-          if ! grep -q 'name="HXCPP_CXX_STANDARD"' "$BUILD_XML"; then
-            sed -i '/name="HXCPP_CPP20"/a\	<set name="HXCPP_CXX_STANDARD" value="23" />' "$BUILD_XML"
-          fi
-          grep -n 'HXCPP_CXX_STANDARD' "$BUILD_XML"
-
-      - name: Force C++23 for hxcpp compiler invocations
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/cxx23-bin"
-          cat > "$RUNNER_TEMP/cxx23-bin/g++" <<'EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          args=()
-          is_cpp=0
-          for arg in "$@"; do
-            case "$arg" in
-              -std=*) continue ;;
-              *.cpp|*.cc|*.cxx|*.C) is_cpp=1 ;;
-            esac
-            args+=("$arg")
-          done
-          if [ "$is_cpp" -eq 1 ]; then
-            args+=("-std=c++23")
-          fi
-          exec /usr/bin/g++ "${args[@]}"
-          EOF
-          chmod +x "$RUNNER_TEMP/cxx23-bin/g++"
-          echo "$RUNNER_TEMP/cxx23-bin" >> "$GITHUB_PATH"
-
-      - name: Build Lime CFFI
-        env:
-          HXCPP_CXX_STANDARD: "23"
-          HXCPP_VERBOSE: "1"
-        run: haxelib run lime rebuild cpp -nocolor -release
-
-      - name: Verify compiled Linux x86_64 libraries
-        run: |
-          set -euo pipefail
-          OUTPUT="$HOME/haxelib/lime/git/ndll/Linux64"
+          haxelib run lime rebuild linux -nocolor -release
+          LIME_SRC="$(haxelib path lime | grep -m1 '/src/$')"
+          LIME_ROOT="${LIME_SRC%/src/}"
+          OUTPUT="$LIME_ROOT/ndll/Linux64"
           test -s "$OUTPUT/lime.hdll"
           test -s "$OUTPUT/lime.ndll"
           file "$OUTPUT/lime.hdll" "$OUTPUT/lime.ndll"
           readelf -h "$OUTPUT/lime.hdll" | grep -E 'Class:|Machine:'
           readelf -h "$OUTPUT/lime.ndll" | grep -E 'Class:|Machine:'
           mkdir -p dist/Linux64
-          cp -av "$OUTPUT"/. dist/Linux64/
+          cp -av "$OUTPUT"/lime.hdll "$OUTPUT"/lime.ndll dist/Linux64/
 
       - name: Upload Lime CFFI artifact
         uses: actions/upload-artifact@v4
         with:
-          name: lime-cffi-linux-x86_64
+          name: stock-lime-cffi-linux-x86_64
           path: dist/Linux64/
           if-no-files-found: error
           retention-days: 14

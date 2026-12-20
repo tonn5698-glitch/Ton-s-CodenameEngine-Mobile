@@ -37,17 +37,14 @@ jobs:
             .haxelib\
           restore-keys: |
             cache-build-ios
-      - name: Installing/Updating libraries
+      - name: Installing pinned project libraries
+        shell: bash
         run: |
-          haxe -cp commandline -D analyzer-optimize --run Main setup -s
-      - name: Fix Haxelib
-        run: |
-          haxelib set lime git
-          haxelib set hxcpp git
-          haxelib set flixel git
-          haxelib set flixel-addons git
-          haxelib set flixel-animate git
-          haxelib set hxdiscord_rpc git
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/.haxelib"
+          export HAXELIB_PATH="$GITHUB_WORKSPACE/.haxelib"
+          echo "HAXELIB_PATH=$HAXELIB_PATH" >> "$GITHUB_ENV"
+          haxe -cp commandline -D analyzer-optimize --run Main setup -si --lib=building/libs-mobile.xml
       - name: Building the game
         run: |
           haxelib run lime build ios -nosign -simulator

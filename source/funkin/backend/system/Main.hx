@@ -73,8 +73,15 @@ class Main extends Sprite
 
 	// You can pretty much ignore everything from here on - your code should go in your states.
 
+	private static var preInitComplete:Bool = false;
+
 	public static function preInit() {
+		if (preInitComplete) return;
+		preInitComplete = true;
 		#if sys
+		#if (desktop || android)
+		ALSoftConfig.init();
+		#end
 		funkin.backend.utils.NativeAPI.registerAsDPICompatible();
 		funkin.backend.system.CommandLineHandler.parseCommandLine(Sys.args());
 		funkin.backend.system.Main.fixWorkingDirectory();

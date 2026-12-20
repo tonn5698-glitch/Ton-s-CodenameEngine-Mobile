@@ -1,11 +1,8 @@
 package funkin.editors;
 
 import haxe.io.Path;
-import haxe.io.Bytes;
 import lime.ui.FileDialog;
-#if lime_funkin
-import lime.ui.FileDialogFilter;
-#end
+import mobile.backend.MobileUtil;
 
 class SaveSubstate extends MusicBeatSubstate {
 	public var saveOptions:Map<String, Bool>;
@@ -30,24 +27,9 @@ class SaveSubstate extends MusicBeatSubstate {
 	public override function create() {
 		super.create();
 
-		#if ios
+		#if (ios || android)
 		MobileUtil.save(options.defaultSaveFile, options.saveExt.getDefault(Path.extension(options.defaultSaveFile)), data);
-		//will stay because can magically work later.
-        var fileDialog = new FileDialog();
-        fileDialog.onCancel.add(function() close());
-        fileDialog.onSave.add(function(str) {
-            close();
-        });
-
-        var fileBytes = Bytes.ofString(data);
-        fileDialog.save(fileBytes, options.saveExt.getDefault(Path.extension(options.defaultSaveFile)), options.defaultSaveFile);
-        #else
-		#if lime_funkin
-		FileDialog.saveFile(FlxG.stage.window, "Save File", (fileName:String, activeFilter:FileDialogFilter) -> {
-			CoolUtil.safeSaveFile(fileName, data);
-			close();
-		}, [new FileDialogFilter("Specified File Extension", options.saveExt.getDefault(Path.extension(options.defaultSaveFile)))],
-			options.defaultSaveFile);
+		close();
 		#else
 		var fileDialog = new FileDialog();
 		fileDialog.onCancel.add(function() close());
@@ -55,8 +37,7 @@ class SaveSubstate extends MusicBeatSubstate {
 			CoolUtil.safeSaveFile(str, data);
 			close();
 		});
-		fileDialog.browse(SAVE, options.saveExt.getDefault(Path.extension(options.defaultSaveFile)), options.defaultSaveFile);
-		#end
+		fileDialog.browse(SAVE, "*." + options.saveExt.getDefault(Path.extension(options.defaultSaveFile)), options.defaultSaveFile);
 		#end
 	}
 

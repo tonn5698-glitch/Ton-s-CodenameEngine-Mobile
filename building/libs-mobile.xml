@@ -4,29 +4,28 @@
 		<print pretty="true">Preparing installation...</print>
 
 		<!-- Mobile Controls Library -->
-		<git name="mobile-controls" url="https://github.com/ArkoseLabsOfficial/mobile-controls" />
+		<git name="mobile-controls" url="https://github.com/ArkoseLabsOfficial/mobile-controls" ref="57e4f70ca77b5d5918aa1b6395865bae5cbe8440" />
 
-		<!-- Hxcpp & OpenFL & Lime (Required for Flixel) -->
-		<git name="hxcpp" url="https://github.com/CodenameCrew/cne-hxcpp"/>
-		<git name="openfl" url="https://github.com/CodenameCrew/cne-openfl" ref="cne" skipDeps="true"/>
-		<git name="lime" url="https://github.com/tonn5698-glitch/cne-lime" ref="cne" skipDeps="true"/>
+		<!-- Stock Psych Engine core stack (no Codename Crew framework forks) -->
+		<lib name="lime" version="8.1.2"/>
+		<lib name="openfl" version="9.3.3"/>
+		<lib name="flixel" version="5.6.1"/>
+		<lib name="flixel-addons" version="3.2.2"/>
+		<lib name="flixel-tools" version="1.5.1"/>
 
-		<!-- Flixel -->
-		<git name="flixel" url="https://github.com/CodenameCrew/cne-flixel" ref="cne" skipDeps="true"/>
-		<git name="flixel-addons" url="https://github.com/CodenameCrew/cne-flixel-addons" ref="dev" skipDeps="true"/>
-
-		<!-- CNE Core Libraries -->
-		<git name="flixel-animate" url="https://github.com/CodenameCrew/cne-flixel-animate" skipDeps="true"/>
-		<git name="hscript-improved" url="https://github.com/CodenameCrew/hscript-improved" ref="codename-dev"/>
-		<lib name="hxWebSockets"/>
+		<!-- Engine-specific libraries -->
+		<!-- Keep CNE FlxAnimate API: engine source depends on animate.* types and methods. -->
+		<git name="flixel-animate" url="https://github.com/CodenameCrew/cne-flixel-animate" ref="6a488b9530e0981e15e2d5bf25cea7d805a3ccb9" skipDeps="true"/>
+		<git name="hscript-improved" url="https://github.com/CodenameCrew/hscript-improved" ref="1936835c1259995311de8728f6ecefcd1b61385b"/>
+		<lib name="hxWebSockets" version="1.4.0"/>
 
 		<!-- Other Libraries -->
-		<git name="extension-androidtools" url="https://github.com/MAJigsaw77/extension-androidtools" skipDeps="true"/>
-		<git name="hxdiscord_rpc" url="https://github.com/CodenameCrew/cne-hxdiscord_rpc" ref="old" skipDeps="true"/>
-		<git name="hxvlc" url="https://github.com/CodenameCrew/cne-hxvlc" skipDeps="true"/>
-		<git name="funkin-modchart" url="https://github.com/CodenameCrew/FunkinModchart" skipDeps="true"/>
-		<git name="foxlite" url="https://github.com/dwdvIl/foxlite" skipDeps="true"/>
-		<lib name="hxcpp-debug-server"/>
+		<git name="extension-androidtools" url="https://github.com/MAJigsaw77/extension-androidtools" ref="4ef308412a7ae88a60862d1e97a4aa34765b1dcc" skipDeps="true"/>
+		<lib name="hxdiscord_rpc" version="1.2.4"/>
+		<lib name="hxvlc" version="2.0.1"/>
+		<git name="funkin-modchart" url="https://github.com/CodenameCrew/FunkinModchart" ref="029cb648292f307c76c636311f3a1020ca0f8e19" skipDeps="true"/>
+		<git name="foxlite" url="https://github.com/dwdvIl/foxlite" ref="46183555a9a1fb515b20d1ffe344e2404b79650d" skipDeps="true"/>
+		<lib name="hxcpp-debug-server" version="1.2.4"/>
 		<lib name="format"/>
 		<lib name="markdown"/>
 		<lib name="nape-haxe4"/>
@@ -35,6 +34,8 @@
 		<lib global="true" name="hxp"/> <lib name="hxp"/>
 		<lib global="true" name="format"/> <lib name="format"/>
 		<lib global="true" name="svg"/> <lib name="svg"/>
+		<!-- Official hxcpp, selected last to override transitive releases. -->
+		<git name="hxcpp" url="https://github.com/HaxeFoundation/hxcpp" ref="v4.3.174" skipDeps="true"/>
 	</if>
 
 	<!-- Hxcpp Building -->
@@ -43,6 +44,7 @@
 
 		<!-- Build hxcpp -->
 		<cmd inLib="hxcpp" dir="tools/hxcpp" cmd="haxe compile.hxml" />
+		<cmd inLib="lime" cmd="haxelib run lime rebuild hxcpp"/>
 	</if>
 
 	<!-- Lime Building -->

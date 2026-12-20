@@ -32,7 +32,7 @@ jobs:
       - name: Installing/Updating libraries
         run: |
           haxelib --global update haxelib
-          haxe -cp commandline -D analyzer-optimize --run Main setup -si
+          bash building/setup-unix.sh -si
       - name: Building the game
         run: |
           haxelib run lime setup -alias -y -nocffi
@@ -99,7 +99,7 @@ jobs:
       - name: Installing/Updating libraries
         run: |
           haxelib --global update haxelib
-          haxe -cp commandline -D analyzer-optimize --run Main setup -si
+          bash building/setup-unix.sh -si
       - name: Building the game
         run: |
           haxelib run lime setup -alias -y -nocffi
@@ -214,7 +214,7 @@ jobs:
       - name: Installing/Updating libraries
         run: |
           haxelib --global update haxelib
-          haxe -cp commandline -D analyzer-optimize --run Main setup -si
+          bash building/setup-unix.sh -si
       - name: Building the game
         run: |
           haxelib run lime setup -alias -y -nocffi
@@ -280,7 +280,7 @@ jobs:
       - name: Installing/Updating libraries
         run: |
           haxelib --global update haxelib
-          haxe -cp commandline -D analyzer-optimize --run Main setup -si
+          bash building/setup-unix.sh -si
       - name: Building the game
         run: |
           haxelib run lime setup -alias -y -nocffi

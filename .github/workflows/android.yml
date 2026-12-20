@@ -1,143 +1,122 @@
-name: Android Build
+name: Android APK (stock Psych stack)
+
 on:
   workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HAXE_VERSION: 4.3.7
+  NDK_VERSION: r27c
 
 jobs:
   build:
-    name: Android Build
-    runs-on: ubuntu-latest
+    name: Build and verify Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
     steps:
       - name: Checkout
-        uses: actions/checkout@main
+        uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Setting up Haxe
+      - name: Setup Haxe
         uses: krdlab/setup-haxe@v2
         with:
-          haxe-version: 4.3.7
+          haxe-version: ${{ env.HAXE_VERSION }}
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: Setup Android NDK
         id: setup-ndk
-        uses: nttld/setup-ndk@main
+        uses: nttld/setup-ndk@v1
         with:
-          ndk-version: r25c
-      - name: Restore Previous Cache
-        uses: actions/cache@v4
-        with:
-          # not caching the bin folder to prevent asset duplication and stuff like that
-          key: cache-build-android
-          path: |
-            ~/.gradle
-            .haxelib/
-            /home/runner/haxelib/
-            /Users/runner/haxelib/
-            C:/hostedtoolcache/windows/haxe/4.3.6/x64/lib/
-            ~/.haxelib/
-            export/release/android/haxe/
-            export/release/android/obj/
-            export/release/ios/${{ env.PROJECT_NAME }}/haxe/
-            export/release/ios/${{ env.PROJECT_NAME }}/obj/
-            export\release\windows\haxe\
-            export\release\windows\obj\
-            .haxelib\
-          restore-keys: |
-            cache-build-android
-      - name: Installing/Updating libraries
-        run: |
-          haxe -cp commandline -D analyzer-optimize --run Main setup -s
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+          local-cache: true
+          link-to-sdk: true
 
-      - name: Cache Lime tool binaries (tools.n, svg.n)
-        id: lime-tools-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .haxelib/lime/git/tools/tools.n
-            .haxelib/lime/git/svg.n
-          key: lime-tools-${{ hashFiles('.haxelib/lime/git/tools/**/*.hx', '.haxelib/lime/git/tools/**/*.hxml') }}
-
-      - name: Build Lime tool binaries from source
-        if: steps.lime-tools-cache.outputs.cache-hit != 'true'
+      - name: Install Android SDK platform and build tools
         shell: bash
         run: |
           set -euo pipefail
-          (cd .haxelib/lime/git/tools && haxe tools.hxml)
-          (cd .haxelib/lime/git/tools && haxe svg.hxml)
-          test -s .haxelib/lime/git/tools/tools.n
-          test -s .haxelib/lime/git/svg.n
+          SDKMANAGER="$(command -v sdkmanager || find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print -quit)"
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          LICENSE_STATUS=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$LICENSE_STATUS" -eq 0
+          "$SDKMANAGER" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Install prebuilt Lime binaries
+      - name: Configure project-local Haxelib repository
         shell: bash
         run: |
           set -euo pipefail
-          LIME_ROOT="$GITHUB_WORKSPACE/.haxelib/lime/git"
-          test -d "$LIME_ROOT" || { echo "lime not installed at $LIME_ROOT"; exit 1; }
-          mkdir -p "$LIME_ROOT/ndll/Linux64" "$LIME_ROOT/ndll/Android"
-          cp -av building/lime-native/Linux64/. "$LIME_ROOT/ndll/Linux64/"
-          cp -av building/lime-native/Android/. "$LIME_ROOT/ndll/Android/"
-          test -s "$LIME_ROOT/ndll/Linux64/lime.ndll"
-          test -s "$LIME_ROOT/ndll/Linux64/lime.hdll"
+          mkdir -p "$GITHUB_WORKSPACE/.haxelib"
+          echo "HAXELIB_PATH=$GITHUB_WORKSPACE/.haxelib" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${{ steps.setup-ndk.outputs.ndk-path }}" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
 
-      - name: Configure Android
+      - name: Install pinned stock dependencies
+        shell: bash
         run: |
-          haxelib run lime setup -alias -y
-          haxelib run lime config ANDROID_SDK $ANDROID_HOME
-          haxelib run lime config ANDROID_NDK_ROOT $ANDROID_NDK_HOME
-          haxelib run lime config JAVA_HOME $JAVA_HOME_17_X64
-          haxelib run lime config ANDROID_SETUP true
-      - name: Fix Haxelib
+          set -euo pipefail
+          bash building/setup-android-unix.sh
+
+      - name: Verify selected dependency stack
+        shell: bash
         run: |
-          haxelib set lime git
-          haxelib set hxcpp git
-          haxelib set flixel git
-          haxelib set flixel-addons git
-          haxelib set flixel-animate git
-          haxelib set hxdiscord_rpc git
-      - name: Building the game
+          set -euo pipefail
+          haxelib path lime | grep -F "$HAXELIB_PATH/lime/8,1,2/src/"
+          haxelib path openfl | grep -F "$HAXELIB_PATH/openfl/9,3,3/src/"
+          haxelib path flixel | grep -F "$HAXELIB_PATH/flixel/5,6,1/"
+          haxelib path flixel-addons | grep -F "$HAXELIB_PATH/flixel-addons/3,2,2/"
+          haxelib path flixel-tools | grep -F "$HAXELIB_PATH/flixel-tools/1,5,1/"
+          haxelib path hxcpp | grep -F "$HAXELIB_PATH/hxcpp/git"
+          if grep -RInE 'CodenameCrew/cne-(lime|openfl|flixel|flixel-addons|hxcpp)' building/libs-mobile.xml; then
+            echo "A CNE framework fork is still referenced by the Android dependency manifest."
+            exit 1
+          fi
+
+      - name: Build and verify APK
+        shell: bash
         run: |
-          haxelib run lime build android -final -D ONLY_ARM64
-      - name: Uploading artifact (entire build)
+          set -euo pipefail
+          bash building/build-android-unix.sh
+
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: Codename Engine Android
-          path: export/release/android/bin/app/build/outputs/apk/release/*
-      - name: Clear Previous Cache
-        uses: actions/github-script@v6
-        with:
-          script: |
-            const caches = await github.rest.actions.getActionsCacheList({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-            })
-            for (const cache of caches.data.actions_caches) {
-              if (cache.key == "cache-build-android") {
-                console.log('Clearing ' + cache.key + '...')
-                await github.rest.actions.deleteActionsCacheById({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  cache_id: cache.id,
-                })
-                console.log("Cache cleared.")
-              }
-            }
-      - name: Upload New Cache
-        uses: actions/cache@v4
-        with:
-          # caching again since for some reason it doesnt work with the first post cache shit
-          key: cache-build-android
-          path: |
-            ~/.gradle
-            .haxelib/
-            /home/runner/haxelib/
-            /Users/runner/haxelib/
-            C:/hostedtoolcache/windows/haxe/4.3.6/x64/lib/
-            ~/.haxelib/
-            export/release/android/haxe/
-            export/release/android/obj/
-            export/release/ios/${{ env.PROJECT_NAME }}/haxe/
-            export/release/ios/${{ env.PROJECT_NAME }}/obj/
-            export\release\windows\haxe\
-            export\release\windows\obj\
-            .haxelib\
-          restore-keys: |
-            cache-build-android
+          name: CodenameEngine-Android
+          path: artifacts/CodenameEngine-Android.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Android build"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Haxe: $HAXE_VERSION"
+            echo "- NDK: $NDK_VERSION"
+            if [ -s artifacts/CodenameEngine-Android.apk ]; then
+              echo "- APK: generated, ZIP-checked and signature-verified"
+              sha256sum artifacts/CodenameEngine-Android.apk
+            else
+              echo "- APK: not generated"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

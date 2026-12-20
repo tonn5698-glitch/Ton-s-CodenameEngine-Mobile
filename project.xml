@@ -9,12 +9,6 @@
 	<haxedef name="SAVE_OPTIONS_PATH" value="CodenameEngine"/>
 	<haxedef name="SAVE_OPTIONS_NAME" value="options"/>
 
-	<!--
-		May be used by the libraries of the engine to check
-		for CNE-specific things. DO NOT comment this out
-	-->
-	<haxedef name="cne"/>
-
 	<!-- Comment this out to disable commit number on FPS -->
 	<define name="SHOW_BUILD_ON_FPS"/>
 
@@ -151,28 +145,27 @@
 	<define name="disable-version-check"/>
 	<haxedef name="disable-version-check"/>
 
-	<haxelib name="flixel"/>
-
-	<haxelib name="flixel-addons"/>
+	<haxelib name="lime" version="8.1.2"/>
+	<haxelib name="openfl" version="9.3.3"/>
+	<haxelib name="flixel" version="5.6.1"/>
+	<haxelib name="flixel-addons" version="3.2.2"/>
+	<haxelib name="flixel-tools" version="1.5.1"/>
 	<haxelib name="flixel-animate"/>
 
 	<haxelib name="hscript-improved"/>
-	<haxelib name="hxWebSockets"/>
+	<haxelib name="hxWebSockets" version="1.4.0"/>
 
 	<haxelib name="format" unless="STRIPPED_COMPILE"/>
 	<haxelib name="markdown" unless="STRIPPED_COMPILE"/>
 
-	<haxelib name="hxvlc" if="VIDEO_CUTSCENES"/>
+	<haxelib name="hxvlc" version="2.0.1" if="VIDEO_CUTSCENES"/>
 	<haxelib name="extension-androidtools" if="android" />
-	<haxelib name="hxdiscord_rpc" if="DISCORD_RPC"/>
+	<haxelib name="hxdiscord_rpc" version="1.2.4" if="DISCORD_RPC"/>
 	<!--<haxelib name="away3d" if="THREE_D_SUPPORT"/>-->
 	<haxelib name="foxlite" if="THREE_D_SUPPORT"/>
 	<haxelib name="nape-haxe4" if="NAPE_ENABLED"/>
 
-	<haxelib name="hscript-improved" />
-	<haxelib name="hxdiscord_rpc" if="DISCORD_RPC"/>
-	<haxelib name="markdown" />
-	<haxelib name="hxcpp-debug-server" if="TEST_BUILD debug" />
+	<haxelib name="hxcpp-debug-server" version="1.2.4" if="TEST_BUILD debug" />
 
 	<!-- ____________________________ Source Settings ___________________________ -->
 

@@ -81,6 +81,7 @@ class Macros {
 
 		final macroPath = 'funkin.backend.system.macros.Macros';
 		Compiler.addMetadata('@:build($macroPath.buildLimeAssetLibrary())', 'lime.utils.AssetLibrary');
+		Compiler.addMetadata('@:build($macroPath.buildLimeSystem())', 'lime.system.System');
 		Compiler.addMetadata('@:build($macroPath.buildLimeApplication())', 'lime.app.Application');
 		Compiler.addMetadata('@:build($macroPath.buildLimeWindow())', 'lime.ui.Window');
 		Compiler.addMetadata('@:build($macroPath.buildOpenflAssets())', 'openfl.utils.Assets');
@@ -97,6 +98,21 @@ class Macros {
 		fields.push({name: 'tag', access: [APublic], pos: pos, kind: FVar(macro :funkin.backend.assets.AssetSource)});
 		fields.push({name: 'isCompressed', access: [APublic], pos: pos, kind: FVar(macro :Bool, macro false)});
 
+		return fields;
+	}
+
+	public static function buildLimeSystem():Array<Field> {
+		final fields:Array<Field> = Context.getBuildFields();
+		for (f in fields) switch (f.kind) {
+			case FFun(func): switch (f.name) {
+				case "__registerEntryPoint": switch (func.expr.expr) {
+					case EBlock(exprs): exprs.insert(0, macro funkin.backend.system.Main.preInit());
+					default:
+				}
+				default:
+			}
+			default:
+		}
 		return fields;
 	}
 

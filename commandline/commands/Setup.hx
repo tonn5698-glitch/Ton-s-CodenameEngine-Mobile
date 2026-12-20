@@ -58,6 +58,8 @@ class Setup {
 		// to prevent messing with currently installed libs
 		if (!FileSystem.exists('.haxelib'))
 			FileSystem.createDirectory('.haxelib');
+		if (Sys.getEnv("HAXELIB_PATH") == null || Sys.getEnv("HAXELIB_PATH") == "")
+			Sys.putEnv("HAXELIB_PATH", Sys.getCwd() + "/.haxelib");
 
 		if (REINSTALL_ALL) {
 			recursiveDelete('.haxelib');
@@ -188,12 +190,19 @@ class Setup {
 		var commandSuffix = " --always";
 		if (SILENT) commandSuffix += " --quiet";
 
+		var setupFailed = false;
 		function command(cmd:String) {
+			if (setupFailed) return;
 			Sys.println(cmd); // TODO: ansi color
-			Sys.command(cmd);
+			final exitCode = Sys.command(cmd);
+			if (exitCode != 0) {
+				Sys.println('Setup command failed with exit code $exitCode: $cmd');
+				setupFailed = true;
+			}
 		}
 
 		for(event in events) {
+			if (setupFailed) break;
 			switch(event.type) {
 				case INSTALL:
 					var lib:Library = event.data;
@@ -204,6 +213,9 @@ class Setup {
 						case "lib":
 							prettyPrint((lib.global == "true" ? "Globally installing" : "Locally installing") + ' "${lib.name}"...');
 							command('haxelib$commandPrefix install ${lib.name} ${lib.version != null ? " " + lib.version : " "}');
+							if (!setupFailed && lib.version != null) {
+								command('haxelib set$globalSuffix ${lib.name} ${lib.version}');
+							}
 						case "git":
 							prettyPrint((lib.global == "true" ? "Globally installing" : "Locally installing") + ' "${lib.name}" from git url "${lib.url}"');
 							if(FAST) {
@@ -260,6 +272,7 @@ class Setup {
 						}
 					}
 					for(line in cmd.lines) {
+						if (setupFailed) break;
 						final line = StringTools.replace(line, "$PLATFORM", platform);
 						//Sys.println(line);
 						command(line);
@@ -297,6 +310,10 @@ class Setup {
 			}
 		}
 		
+		if (setupFailed) {
+			Sys.println("Dependency setup failed. The manifest checksum was not updated.");
+			Sys.exit(1);
+		}
 		try File.saveContent(libSumFile, libSum) catch (_) {}
 
 		// vswhere.exe is used to find any visual studio related installations on the system, including full visual studio ide installations, visual studio build tools installations, and other related components  - Nex

@@ -52,6 +52,7 @@ class UIFileExplorer extends UISliceSprite {
             fileDialog.onSelect.add(loadFile);
             fileDialog.browse(OPEN, this.fileType);
             #end
+			#end
 		}, bWidth - 16, bHeight - 16);
 		members.push(uploadButton);
 

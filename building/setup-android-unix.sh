@@ -45,6 +45,15 @@ echo "Java: $JAVA_HOME"
 
 haxe -cp commandline -D analyzer-optimize --run Main setup -si --lib=building/libs-mobile.xml
 
+# Reassert the stock versions after the complete dependency graph has been
+# installed. Transitive installs can otherwise leave a different library active.
+haxelib set lime 8.1.2
+haxelib set openfl 9.3.3
+haxelib set flixel 5.6.1
+haxelib set flixel-addons 3.2.2
+haxelib set flixel-tools 1.5.1
+haxelib set hxcpp git
+
 verify_path() {
   library="$1"
   expected="$2"

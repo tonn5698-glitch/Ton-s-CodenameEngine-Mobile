@@ -85,7 +85,7 @@ jobs:
           haxelib path flixel-addons | grep -F "$HAXELIB_PATH/flixel-addons/3,2,2/"
           haxelib path flixel-tools | grep -F "$HAXELIB_PATH/flixel-tools/1,5,1/"
           haxelib path hxcpp | grep -F "$HAXELIB_PATH/hxcpp/git"
-          if grep -RInE 'CodenameCrew/cne-(lime|openfl|flixel|flixel-addons|hxcpp)' building/libs-mobile.xml; then
+          if grep -RInE 'CodenameCrew/cne-(lime|openfl|flixel|flixel-addons|hxcpp)(\.git)?(["/[:space:]]|$)' building/libs-mobile.xml; then
             echo "A CNE framework fork is still referenced by the Android dependency manifest."
             exit 1
           fi

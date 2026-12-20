@@ -3,11 +3,12 @@ package funkin.backend.utils;
 #if lime_openal
 import sys.thread.Mutex;
 
+import lime.media.AudioBuffer;
 import lime.utils.ArrayBufferView.ArrayBufferIO;
 import lime.utils.ArrayBuffer;
 
 import flixel.sound.FlxSound;
-import flixel.sound.FlxSoundData;
+import openfl.media.Sound;
 
 typedef ReadCallback = Int->Int->Void;
 typedef WindowFunction = Float->Float;
@@ -272,7 +273,7 @@ final class AudioAnalyzer {
 	/**
 	 * The current data from sound.
 	 */
-	public var data(default, null):FlxSoundData;
+	public var data(default, null):AudioBuffer;
 
 	/**
 	 * How much samples for the fourier transform to get.
@@ -311,17 +312,17 @@ final class AudioAnalyzer {
 	}
 
 	function _check() {
-		if (sound != null && !sound.data.isDestroyed) {
-			if (sound.data != data)
-			{
-				byteSize = 1 << ((data = sound.data).bitsPerSample - 1);
+		var source:Sound = sound == null ? null : @:privateAccess sound._sound;
+		var soundData:AudioBuffer = source == null ? null : @:privateAccess source.__buffer;
+		if (soundData != data) {
+			data = soundData;
+			if (data != null) {
+				byteSize = 1 << (data.bitsPerSample - 1);
 				_sampleSize = data.channels * (data.bitsPerSample >> 3);
 				_mins.resize(data.channels);
 				_maxs.resize(data.channels);
-				//_decoder?.destroy();
 			}
 		}
-		else data = null;
 	}
 
 	/**
@@ -498,60 +499,17 @@ final class AudioAnalyzer {
 	}
 
 	function _read(startSample:Int, endSample:Int, callback:ReadCallback) {
-		// use data in ram if available
-		if (data.buffer.data != null) _readData(startSample * _sampleSize, endSample * _sampleSize, callback);
-		// use decoded datas that have been used in streaming sound to reduce jumping disk seeking
-		// if not use decoder and use seeking instead*
-		else if (sound.loaded) _readStream(startSample, endSample, callback);
-
-		// TODO
-		//else if ((!sound.loaded || (startSample = _readStream(startSample, endSample, callback)) < endSample) && _prepareDecoder())
-		//	_readDecoder(startSample, endSample, callback);
+		if (data.data != null) _readData(startSample * _sampleSize, endSample * _sampleSize, callback);
 	}
 
 	inline function _readData(startIndex:Int, endIndex:Int, callback:ReadCallback) {
-		if (endIndex > data.buffer.data.byteLength) endIndex = data.buffer.data.byteLength;
-		var buffer = data.buffer.data.buffer, byteRate = data.bitsPerSample >> 3, c = 0;
+		if (endIndex > data.data.buffer.byteLength) endIndex = data.data.buffer.byteLength;
+		var buffer = data.data.buffer, byteRate = data.bitsPerSample >> 3, c = 0;
 		while (startIndex < endIndex) {
 			callback(getByte(buffer, startIndex, byteRate), c);
 			startIndex += byteRate;
 			if (++c == data.channels) c = 0;
 		}
-	}
-
-	function _readStream(startSample:Int, endSample:Int, callback:ReadCallback):Int @:privateAccess {
-		final backend = sound.source.__backend;
-		if (backend.filledBuffers == 0) return startSample;
-
-		backend.mutex.acquire();
-
-		final max = backend.bufferViews.length;
-		var byteRate = data.bitsPerSample >> 3, i = max - backend.queuedBuffers, buffer:ArrayBuffer, bufferLen:Int, bufferSample:Int, pos:Int, c:Int;
-
-		while (i < max && startSample < endSample) {
-			if (startSample >= (bufferSample = backend.bufferCurs[i])) {
-				if ((pos = (startSample - bufferSample) * _sampleSize) < (bufferLen = backend.bufferLens[i])) {
-					buffer = backend.bufferViews[i].buffer;
-					c = 0;
-					while (startSample < endSample) {
-						callback(getByte(buffer, pos, byteRate), c);
-						if ((pos += byteRate) >= bufferLen) {
-							startSample++;
-							break;
-						}
-						else if (++c == data.channels) {
-							c = 0;
-							startSample++;
-						}
-					}
-				}
-			}
-			i++;
-		}
-
-		backend.mutex.release();
-
-		return startSample;
 	}
 
 	// TODO: Fix this and _readDecoder in the future.

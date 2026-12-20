@@ -17,12 +17,16 @@ haxelib run lime config ANDROID_NDK_ROOT "$ANDROID_NDK_ROOT"
 haxelib run lime config JAVA_HOME "$JAVA_HOME"
 haxelib run lime config ANDROID_SETUP true
 
-echo "Building stock Lime Android native libraries..."
-haxelib run lime rebuild android -nocolor -release
+echo "Installing bundled Lime native libraries..."
 LIME_SRC="$(haxelib path lime | grep -m1 '/src/$')"
 LIME_ROOT="$(dirname "$(dirname "$LIME_SRC")")"
+mkdir -p "$LIME_ROOT/ndll/Android" "$LIME_ROOT/ndll/Linux64"
+cp -av building/lime-native/Android/. "$LIME_ROOT/ndll/Android/"
+cp -av building/lime-native/Linux64/. "$LIME_ROOT/ndll/Linux64/"
 test -s "$LIME_ROOT/ndll/Android/liblime-64.so"
 test -s "$LIME_ROOT/ndll/Android/liblime-v7.so"
+test -s "$LIME_ROOT/ndll/Linux64/lime.ndll"
+test -s "$LIME_ROOT/ndll/Linux64/lime.hdll"
 file "$LIME_ROOT/ndll/Android/liblime-64.so" "$LIME_ROOT/ndll/Android/liblime-v7.so"
 
 echo "Building Android release APK..."

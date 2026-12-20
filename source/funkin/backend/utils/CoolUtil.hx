@@ -477,7 +477,7 @@ final class CoolUtil
 		Conductor.reset();
 		if (FlxG.sound.music == null || !FlxG.sound.music.exists) FlxG.sound.music = new FlxSound();
 		else if (FlxG.sound.music.active) FlxG.sound.music.stop();
-		FlxG.sound.music.loadEmbedded(path, Looped);
+		FlxG.sound.music.loadEmbedded(Options.streamedMusic ? Assets.getMusic(path) : path, Looped);
 		FlxG.sound.music.volume = Volume;
 		FlxG.sound.music.persist = Persist;
 		FlxG.sound.defaultMusicGroup.add(FlxG.sound.music);

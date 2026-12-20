@@ -5,7 +5,6 @@ package funkin.editors.charter;
 import flixel.input.keyboard.FlxKey;
 import flixel.math.FlxPoint;
 import flixel.sound.FlxSound;
-import flixel.sound.FlxSoundData;
 import flixel.util.FlxSort;
 import funkin.backend.chart.*;
 import funkin.backend.chart.ChartData;
@@ -628,10 +627,12 @@ class Charter extends UIState {
 		Conductor.setupSong(PlayState.SONG);
 		noteTypes = PlayState.SONG.noteTypes;
 
-		FlxG.sound.setMusic(FlxG.sound.load(FlxSoundData.fromAssetKey(Paths.inst(__song, __diff, PlayState.SONG.meta.instSuffix), false)));
+		var instPath = Paths.inst(__song, __diff, PlayState.SONG.meta.instSuffix);
+		FlxG.sound.setMusic(FlxG.sound.load(Options.streamedMusic ? Assets.getMusic(instPath) : instPath));
 
-		if (Assets.exists(Paths.voices(__song, __diff, PlayState.SONG.meta.vocalsSuffix))) {
-			vocals = FlxG.sound.load(FlxSoundData.fromAssetKey(Paths.voices(__song, __diff, PlayState.SONG.meta.vocalsSuffix)));
+		var vocalsPath = Paths.voices(__song, __diff, PlayState.SONG.meta.vocalsSuffix);
+		if (Assets.exists(vocalsPath)) {
+			vocals = FlxG.sound.load(Options.streamedVocals ? Assets.getMusic(vocalsPath) : vocalsPath);
 		}
 		else
 			vocals = new FlxSound();

@@ -1204,7 +1204,8 @@
 			curSong = songData.meta.name.toLowerCase();
 			curSongID = curSong.replace(" ", "-");
 
-		FlxG.sound.setMusic(inst = FlxG.sound.load(Paths.inst(SONG.meta.name, difficulty, SONG.meta.instSuffix)));
+		var instPath = Paths.inst(SONG.meta.name, difficulty, SONG.meta.instSuffix);
+		FlxG.sound.setMusic(inst = FlxG.sound.load(Options.streamedMusic ? Assets.getMusic(instPath) : instPath));
 
 			var vocalsPath = Paths.voices(SONG.meta.name, difficulty, SONG.meta.vocalsSuffix);
 			if (SONG.meta.needsVoices && Assets.exists(vocalsPath))

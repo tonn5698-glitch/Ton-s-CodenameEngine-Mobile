@@ -293,7 +293,6 @@ class Options
 		applyKeybinds();
 		applyQuality();
 
-		flixel.sound.FlxSoundData.allowStreaming = streamedMusic;
 		FlxG.sound.defaultMusicGroup.volume = volumeMusic;
 		FlxG.autoPause = autoPause;
 

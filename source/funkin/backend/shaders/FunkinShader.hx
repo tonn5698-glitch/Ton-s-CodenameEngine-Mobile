@@ -15,7 +15,6 @@ import openfl.display3D._internal.GLProgram;
 import openfl.display3D._internal.GLShader;
 import openfl.display3D.Program3D;
 import openfl.utils._internal.Log;
-import openfl.utils.GLSLSourceAssembler;
 
 import flixel.addons.display.FlxRuntimeShader;
 import flixel.graphics.FlxGraphic;
@@ -201,11 +200,15 @@ class FunkinShaderSourceAssembler extends FlxRuntimeShader.FlxShaderSourceAssemb
 		super(funkinParent = parent);
 	}
 
+	private static inline function __getIncludeFinder():EReg {
+		return ~/#include\s*(?|"([^"]+)"|'([^']+)')/g;
+	}
+
 	override function __appendIncludes(source:String, isVertex:Bool, ?includedKeys:Map<String, Bool>):String
 	{
 		if (includedKeys == null) includedKeys = [];
 
-		source = GLSLSourceAssembler.__getIncludeFinder().map(source, (regex:EReg) ->
+		source = __getIncludeFinder().map(source, (regex:EReg) ->
 		{
 			var key = regex.matched(1);
 			if (includedKeys.get(key)) return '/*Recursive include $key*/\n';

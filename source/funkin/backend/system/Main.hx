@@ -51,6 +51,8 @@ class Main extends Sprite
 	public static var noTerminalColor:Bool = false;
 	public static var verbose:Bool = false;
 	public static var goToSong:String = null;
+	public static var directLaunch:Bool = false;
+	public static var launcherError:String = null;
 	public static var goToDifficulty:String = null;
 	public static var goToVariation:String = null;
 	public static var goToCharter:Bool = false;
@@ -135,6 +137,29 @@ class Main extends Sprite
 	// DEPRECATED
 	@:dox(hide) public static function execAsync(func:Void->Void) ThreadUtil.execAsync(func);
 
+	#if android
+	static function loadSongLauncherConfig():Void {
+		directLaunch = true;
+		var configPath = MobileUtil.getDirectory() + "song.txt";
+		if (!FileSystem.exists(configPath)) {
+			launcherError = 'Missing song.txt in game folder: ' + configPath;
+			return;
+		}
+		try {
+			var value = File.getContent(configPath).trim();
+			var parts = value.split("/");
+			if (parts.length != 2 || parts[0].trim() == "" || parts[1].trim() == "") {
+				launcherError = "Invalid song.txt format. Expected: modName/songName";
+				return;
+			}
+			modToLoad = parts[0].trim();
+			goToSong = parts[1].trim();
+		} catch (e:Dynamic) {
+			launcherError = "Could not read song.txt: " + Std.string(e);
+		}
+	}
+	#end
+
 	public static function loadGameSettings() {
 		WindowUtils.init();
 		SaveWarning.init();
@@ -184,10 +209,15 @@ class Main extends Sprite
 
 		ModsFolder.init();
 		#if MOD_SUPPORT
-		if (FileSystem.exists("mods/autoload.txt"))
-			modToLoad = File.getContent("mods/autoload.txt").trim();
-
-		ModsFolder.switchMod(modToLoad.getDefault(Options.lastLoadedMod));
+		if (directLaunch) {
+			if (launcherError == null && !ModsFolder.getModsList().contains(modToLoad))
+				launcherError = 'Mod not found: ' + modToLoad;
+			ModsFolder.switchMod(launcherError == null ? modToLoad : null);
+		} else {
+			if (FileSystem.exists("mods/autoload.txt"))
+				modToLoad = File.getContent("mods/autoload.txt").trim();
+			ModsFolder.switchMod(modToLoad.getDefault(Options.lastLoadedMod));
+		}
 		#end
 
 		initTransition();

@@ -10,6 +10,9 @@ import funkin.backend.assets.ModsFolder;
 import funkin.backend.assets.ModsFolderLibrary;
 import funkin.backend.assets.ZipFolderLibrary;
 import funkin.backend.chart.EventsData;
+import funkin.backend.chart.Chart;
+import funkin.game.PlayState;
+import openfl.Assets;
 import funkin.backend.system.framerate.Framerate;
 import funkin.editors.ModConfigWarning;
 import funkin.menus.TitleState;
@@ -162,6 +165,28 @@ class MainState extends FlxState {
 			if (cast(lib, ZipFolderLibrary).PRELOAD_VIDEOS) cast(lib, ZipFolderLibrary).precacheVideos();
 		}
 
+		if (!initiated && Main.directLaunch) {
+			if (Main.launcherError == null) {
+				var meta = Chart.loadChartMeta(Main.goToSong);
+				var difficulty = meta.difficulties.contains(Flags.DEFAULT_DIFFICULTY)
+					? Flags.DEFAULT_DIFFICULTY
+					: (meta.difficulties.length > 0 ? meta.difficulties[0] : null);
+				if (difficulty == null)
+					Main.launcherError = 'No chart difficulties found for song: ' + Main.goToSong;
+				else if (!Assets.exists(Paths.chart(Main.goToSong, difficulty)))
+					Main.launcherError = 'Chart not found for song: ' + Main.goToSong + ' (' + difficulty + ')';
+				else {
+					PlayState.loadSong(Main.goToSong, difficulty);
+					FlxG.switchState(new PlayState());
+				}
+			}
+			if (Main.launcherError != null)
+				FlxG.switchState(new mobile.states.SongLauncherErrorState(Main.launcherError));
+			initiated = true;
+			mobile.Config.init();
+			return;
+		}
+
 		if (!initiated) {
 			if (Main.goToSong != null) {
 				if (Main.goToCharter) FlxG.switchState(new funkin.editors.charter.Charter(Main.goToSong, Main.goToDifficulty, Main.goToVariation));
@@ -176,7 +201,7 @@ class MainState extends FlxState {
 		mobile.Config.init();
 
 		#if MOD_SUPPORT
-		if (ModsFolder.getModsList().length == 0) {
+		if (!Main.directLaunch && ModsFolder.getModsList().length == 0) {
 			FlxG.switchState(new funkin.menus.NoModsState());
 			return;
 		}

@@ -12,6 +12,7 @@ import flixel.addons.display.FlxRuntimeShader;
 import flixel.graphics.FlxGraphic;
 import flixel.util.FlxSignal.FlxTypedSignal;
 
+@:access(openfl.display.Shader)
 @:access(openfl.display.ShaderInput)
 @:access(openfl.display.ShaderParameter)
 class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
@@ -139,7 +140,6 @@ class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
 
 	#if REGION /* IHScriptCustomBehaviour */
 	public function hget(name:String):Dynamic {
-		if (__glSourceDirty) Reflect.fields(data);
 
 		if (hasShaderField(name) || hasShaderField('get_${name}')) return Reflect.getProperty(this, name);
 		if (!Reflect.hasField(data, name)) return null;
@@ -165,7 +165,6 @@ class FunkinShader extends FlxRuntimeShader implements IHScriptCustomBehaviour {
 	}
 
 	public function hset(name:String, val:Dynamic):Dynamic {
-		if (__glSourceDirty) Reflect.fields(data);
 
 		if (hasShaderField(name) || hasShaderField('set_${name}')) {
 			Reflect.setProperty(this, name, val);

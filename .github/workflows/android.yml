@@ -1,11 +1,20 @@
 name: Android Build
 on:
   workflow_dispatch:
+    inputs:
+      force_update_libs:
+        description: "Force haxelib setup/update (ignore dependency cache)"
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build:
     name: Android Build
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     steps:
       - name: Checkout
         uses: actions/checkout@main
@@ -17,11 +26,75 @@ jobs:
         with:
           haxe-version: 4.3.7
 
+      - name: Configure haxelib directory
+        run: haxelib setup "$HOME/haxelib"
+
       - name: Setup Android NDK
         id: setup-ndk
         uses: nttld/setup-ndk@main
         with:
           ndk-version: r25c
+
+      - name: Invalidate haxelib cache (forced update)
+        if: inputs.force_update_libs == true
+        uses: actions/github-script@v6
+        with:
+          script: |
+            for (let page = 1; ; page++) {
+              const { data } = await github.rest.actions.getActionsCacheList({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100,
+                page,
+              });
+              for (const cache of data.actions_caches) {
+                if (cache.key.startsWith('haxelib-android-')) {
+                  console.log('Clearing ' + cache.key + '...');
+                  await github.rest.actions.deleteActionsCacheById({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    cache_id: cache.id,
+                  });
+                }
+              }
+              if (data.actions_caches.length < 100) break;
+            }
+
+      - name: Restore Haxelib toolchain cache
+        id: haxelib-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .haxelib/
+            ~/.haxelib/
+            /home/runner/haxelib/
+            building/libs-mobile.xml.sum
+          key: haxelib-android-${{ hashFiles('building/libs-mobile.xml', 'building/libs.xml', 'project.xml', 'commandline/**') }}
+          restore-keys: |
+            haxelib-android-
+
+      - name: Installing/Updating libraries
+        if: steps.haxelib-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARGS=(-s)
+          if [ "${{ inputs.force_update_libs }}" = "true" ]; then
+            ARGS+=(--ignore-sum)
+          fi
+          haxe -cp commandline -D analyzer-optimize --run Main setup "${ARGS[@]}"
+
+      - name: Save Haxelib toolchain cache
+        if: steps.haxelib-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .haxelib/
+            ~/.haxelib/
+            /home/runner/haxelib/
+            building/libs-mobile.xml.sum
+          key: haxelib-android-${{ hashFiles('building/libs-mobile.xml', 'building/libs.xml', 'project.xml', 'commandline/**') }}
+
       - name: Restore Previous Cache
         uses: actions/cache@v4
         with:
@@ -29,54 +102,31 @@ jobs:
           key: cache-build-android
           path: |
             ~/.gradle
-            .haxelib/
-            /home/runner/haxelib/
-            /Users/runner/haxelib/
-            C:/hostedtoolcache/windows/haxe/4.3.6/x64/lib/
-            ~/.haxelib/
             export/release/android/haxe/
             export/release/android/obj/
-            export/release/ios/${{ env.PROJECT_NAME }}/haxe/
-            export/release/ios/${{ env.PROJECT_NAME }}/obj/
-            export\release\windows\haxe\
-            export\release\windows\obj\
-            .haxelib\
           restore-keys: |
             cache-build-android
-      - name: Installing/Updating libraries
-        run: |
-          haxe -cp commandline -D analyzer-optimize --run Main setup -s
 
-      - name: Cache Lime tool binaries (tools.n, svg.n)
-        id: lime-tools-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            .haxelib/lime/git/tools/tools.n
-            .haxelib/lime/git/svg.n
-          key: lime-tools-${{ hashFiles('.haxelib/lime/git/tools/**/*.hx', '.haxelib/lime/git/tools/**/*.hxml') }}
-
-      - name: Build Lime tool binaries from source
-        if: steps.lime-tools-cache.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -euo pipefail
-          (cd .haxelib/lime/git/tools && haxe tools.hxml)
-          (cd .haxelib/lime/git/tools && haxe svg.hxml)
-          test -s .haxelib/lime/git/tools/tools.n
-          test -s .haxelib/lime/git/svg.n
-
-      - name: Install prebuilt Lime binaries
+      - name: Verify and install prebuilt Lime binaries
         shell: bash
         run: |
           set -euo pipefail
           LIME_ROOT="$GITHUB_WORKSPACE/.haxelib/lime/git"
           test -d "$LIME_ROOT" || { echo "lime not installed at $LIME_ROOT"; exit 1; }
+          test -s "$LIME_ROOT/tools/tools.n"
+          test -s "$LIME_ROOT/svg.n"
+          test -s "$LIME_ROOT/run.n"
+          test -s building/lime-native/Linux64/lime.hdll
+          test -s building/lime-native/Linux64/lime.ndll
+          test -s building/lime-native/Android/liblime-64.so
+          test -s building/lime-native/Android/liblime-64.so.hash
+          test -s building/lime-native/Android/liblime-v7.so
+          test -s building/lime-native/Android/liblime-v7.so.hash
+          readelf -h building/lime-native/Android/liblime-64.so | grep -q 'AArch64'
+          readelf -h building/lime-native/Android/liblime-v7.so | grep -q 'ARM'
           mkdir -p "$LIME_ROOT/ndll/Linux64" "$LIME_ROOT/ndll/Android"
           cp -av building/lime-native/Linux64/. "$LIME_ROOT/ndll/Linux64/"
           cp -av building/lime-native/Android/. "$LIME_ROOT/ndll/Android/"
-          test -s "$LIME_ROOT/ndll/Linux64/lime.ndll"
-          test -s "$LIME_ROOT/ndll/Linux64/lime.hdll"
 
       - name: Configure Android
         run: |
@@ -127,17 +177,7 @@ jobs:
           key: cache-build-android
           path: |
             ~/.gradle
-            .haxelib/
-            /home/runner/haxelib/
-            /Users/runner/haxelib/
-            C:/hostedtoolcache/windows/haxe/4.3.6/x64/lib/
-            ~/.haxelib/
             export/release/android/haxe/
             export/release/android/obj/
-            export/release/ios/${{ env.PROJECT_NAME }}/haxe/
-            export/release/ios/${{ env.PROJECT_NAME }}/obj/
-            export\release\windows\haxe\
-            export\release\windows\obj\
-            .haxelib\
           restore-keys: |
             cache-build-android

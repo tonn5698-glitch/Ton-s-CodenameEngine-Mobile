@@ -95,6 +95,39 @@ jobs:
             building/libs-mobile.xml.sum
           key: haxelib-android-${{ hashFiles('building/libs-mobile.xml', 'building/libs.xml', 'project.xml', 'commandline/**') }}
 
+      - name: Restore Lime tool binaries cache
+        id: lime-tools-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            .haxelib/lime/git/tools/tools.n
+            .haxelib/lime/git/svg.n
+          key: lime-tools-${{ hashFiles('.haxelib/lime/git/tools/**/*.hx', '.haxelib/lime/git/tools/**/*.hxml', 'building/libs-mobile.xml') }}
+
+      - name: Build Lime tool binaries from source
+        if: steps.lime-tools-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd .haxelib/lime/git/tools && haxe tools.hxml)
+          (cd .haxelib/lime/git/tools && haxe svg.hxml)
+
+      - name: Save Lime tool binaries cache
+        if: steps.lime-tools-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .haxelib/lime/git/tools/tools.n
+            .haxelib/lime/git/svg.n
+          key: lime-tools-${{ hashFiles('.haxelib/lime/git/tools/**/*.hx', '.haxelib/lime/git/tools/**/*.hxml', 'building/libs-mobile.xml') }}
+
+      - name: Verify Lime tool binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s .haxelib/lime/git/tools/tools.n
+          test -s .haxelib/lime/git/svg.n
+
       - name: Restore Previous Cache
         uses: actions/cache@v4
         with:

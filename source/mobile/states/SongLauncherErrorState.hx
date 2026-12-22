@@ -2,7 +2,7 @@ package mobile.states;
 
 import flixel.FlxState;
 import flixel.text.FlxText;
-import flixel.text.FlxTextAlign;
+import flixel.text.FlxText.FlxTextAlign;
 import flixel.util.FlxColor;
 
 class SongLauncherErrorState extends FlxState {

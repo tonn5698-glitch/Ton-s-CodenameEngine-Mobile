@@ -41,41 +41,41 @@ class ModsFolderLibrary extends AssetLibrary implements IModsAssetLibrary {
         return editedTimes[asset];
     }
 
-    public override function getAudioBuffer(id:String):AudioBuffer {
-        if (!exists(id, "SOUND"))
-            return null;
+    /** Resolves and stats an asset in one filesystem operation instead of exists() + stat(). */
+    private function getAssetFile(id:String):String {
+        if (!__parseAsset(id)) return null;
         var path = getAssetPath();
-        editedTimes[id] = FileSystem.stat(path).mtime.getTime();
-        var e = AudioBuffer.fromFile(path);
+        try {
+            editedTimes[id] = FileSystem.stat(path).mtime.getTime();
+            return path;
+        } catch (e:Dynamic) {
+            return null;
+        }
+    }
+
+    public override function getAudioBuffer(id:String):AudioBuffer {
+        var path = getAssetFile(id);
+        if (path == null) return null;
         // LimeAssets.cache.audio.set('$libName:$id', e);
-        return e;
+        return AudioBuffer.fromFile(path);
     }
 
     public override function getBytes(id:String):Bytes {
-        if (!exists(id, "BINARY"))
-            return null;
-        var path = getAssetPath();
-        editedTimes[id] = FileSystem.stat(path).mtime.getTime();
-        var e = Bytes.fromFile(path);
-        return e;
+        var path = getAssetFile(id);
+        if (path == null) return null;
+        return Bytes.fromFile(path);
     }
 
     public override function getFont(id:String):Font {
-        if (!exists(id, "FONT"))
-            return null;
-        var path = getAssetPath();
-        editedTimes[id] = FileSystem.stat(path).mtime.getTime();
+        var path = getAssetFile(id);
+        if (path == null) return null;
         return ModsFolder.registerFont(Font.fromFile(path));
     }
 
     public override function getImage(id:String):Image {
-        if (!exists(id, "IMAGE"))
-            return null;
-        var path = getAssetPath();
-        editedTimes[id] = FileSystem.stat(path).mtime.getTime();
-
-        var e = Image.fromFile(path);
-        return e;
+        var path = getAssetFile(id);
+        if (path == null) return null;
+        return Image.fromFile(path);
     }
 
     public override function getPath(id:String):String {

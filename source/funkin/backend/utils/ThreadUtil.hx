@@ -62,7 +62,12 @@ final class ThreadUtil {
 			__threadUsed++;
 			__threadMutex.release();
 
-			callback();
+			try {
+				callback();
+			}
+			catch (e) {
+				try error(e.details()) catch (_:Dynamic) {}
+			}
 
 			__threadMutex.acquire();
 			__threadUsed--;
@@ -84,8 +89,10 @@ final class ThreadUtil {
 
 			__threadMutex.acquire();
 			try {
-				var thread = Thread.create(__threadExecAsync);
-				__threads.push(thread);
+				if (__threadUsed >= __threads.length && __threads.length < maxThreads) {
+					var thread = Thread.create(__threadExecAsync);
+					__threads.push(thread);
+				}
 			}
 			catch (e) Logs.warn(e.details());
 			__threadMutex.release();

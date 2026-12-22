@@ -22,9 +22,100 @@ class HScript extends Script {
 
 	/** Pool of idle parsers, reused across script instances to avoid repeated Parser construction. **/
 	private static var __parserPool:Array<Parser> = [];
+	private static inline var MAX_POOLED_PARSERS:Int = 4;
+	#if target.threaded
+	private static var __cacheMutex:sys.thread.Mutex = new sys.thread.Mutex();
+	#end
+
+	private static inline function lockCache():Void {
+		#if target.threaded
+		__cacheMutex.acquire();
+		#end
+	}
+
+	private static inline function unlockCache():Void {
+		#if target.threaded
+		__cacheMutex.release();
+		#end
+	}
+
+	/**
+	 * Bounded source cache. Script instances still own their Interp; only immutable source
+	 * strings are shared. The cache is cleared when MainState rebuilds the active mod tree.
+	 */
+	private static var __sourceCache:Map<String, String> = [];
+	private static var __sourceCacheOrder:Array<String> = [];
+	private static var __sourceCacheBytes:Int = 0;
+	private static var __sourceCacheGeneration:Int = 0;
+	private static inline var MAX_SOURCE_CACHE_BYTES:Int = 1024 * 1024;
+	private static inline var MAX_SOURCE_CACHE_ENTRIES:Int = 96;
+
+	private static function getSource(path:String):String {
+		var cached:String = null;
+		var generation:Int = 0;
+		lockCache();
+		try {
+			if (__sourceCache.exists(path))
+				cached = __sourceCache.get(path);
+			generation = __sourceCacheGeneration;
+		} catch (e:Dynamic) {
+			unlockCache();
+			throw e;
+		}
+		unlockCache();
+		if (cached != null)
+			return cached;
+
+		// Do file/asset I/O outside the lock so independent script loads don't block each other.
+		var source = Assets.getText(path);
+		if (source == null || source.length * 2 > MAX_SOURCE_CACHE_BYTES)
+			return source;
+
+		lockCache();
+		try {
+			if (generation == __sourceCacheGeneration && !__sourceCache.exists(path)) {
+				__sourceCache.set(path, source);
+				__sourceCacheOrder.push(path);
+				__sourceCacheBytes += source.length * 2; // approximate UTF-16 storage size
+				while (__sourceCacheOrder.length > MAX_SOURCE_CACHE_ENTRIES || __sourceCacheBytes > MAX_SOURCE_CACHE_BYTES) {
+					var oldest = __sourceCacheOrder.shift();
+					var oldSource = __sourceCache.get(oldest);
+					if (oldSource != null) __sourceCacheBytes -= oldSource.length * 2;
+					__sourceCache.remove(oldest);
+				}
+			}
+		} catch (e:Dynamic) {
+			unlockCache();
+			throw e;
+		}
+		unlockCache();
+		return source;
+	}
+
+	public static function clearSourceCache():Void {
+		lockCache();
+		try {
+			__sourceCache.clear();
+			__sourceCacheOrder.resize(0);
+			__sourceCacheBytes = 0;
+			__sourceCacheGeneration++;
+		} catch (e:Dynamic) {
+			unlockCache();
+			throw e;
+		}
+		unlockCache();
+	}
 
 	private static function getParser():Parser {
-		var parser = __parserPool.pop();
+		var parser:Parser = null;
+		lockCache();
+		try {
+			parser = __parserPool.pop();
+		} catch (e:Dynamic) {
+			unlockCache();
+			throw e;
+		}
+		unlockCache();
 		if (parser == null)
 			return initParser();
 		parser.line = 1; // reusing a parser only requires resetting `line`; all other vars get reset on parse
@@ -32,8 +123,16 @@ class HScript extends Script {
 	}
 
 	private static function returnParser(parser:Parser) {
-		if (parser != null)
-			__parserPool.push(parser);
+		if (parser == null) return;
+		lockCache();
+		try {
+			if (__parserPool.length < MAX_POOLED_PARSERS)
+				__parserPool.push(parser);
+		} catch (e:Dynamic) {
+			unlockCache();
+			throw e;
+		}
+		unlockCache();
 	}
 
 	public override function onCreate(path:String) {
@@ -42,7 +141,10 @@ class HScript extends Script {
 		interp = new Interp();
 
 		try {
-			if(Assets.exists(rawPath)) code = Assets.getText(rawPath);
+			if (__injectedCode != null)
+				code = __injectedCode;
+			else
+				code = getSource(rawPath);
 		} catch(e) Logs.error('Error while reading $path: ${Std.string(e)}');
 
 		parser = getParser();
@@ -93,7 +195,7 @@ class HScript extends Script {
 			if (__importedPaths.exists(p))
 				return true; // no need to reimport again
 			if (Assets.exists(p)) {
-				var code = Assets.getText(p);
+				var code = getSource(p);
 				var expr:Expr = null;
 				try {
 					if (code != null && code.length > 0) {
@@ -186,6 +288,8 @@ class HScript extends Script {
 		}
 		var oldParent = interp.scriptObject;
 		returnParser(parser);
+		// Hot reload must bypass cached main and imported sources to pick up edited mod files.
+		clearSourceCache();
 		onCreate(path);
 
 		for(k=>e in defaultVars)

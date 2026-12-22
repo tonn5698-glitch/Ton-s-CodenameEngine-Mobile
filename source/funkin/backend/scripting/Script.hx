@@ -250,6 +250,9 @@ class Script extends FlxBasic implements IFlxDestroyable
 
 	private var rawPath:String = null;
 
+	@:allow(funkin.backend.scripting.HScript)
+	private var __injectedCode:String = null;
+
 	private var didLoad:Bool = false;
 
 	/**
@@ -293,7 +296,7 @@ class Script extends FlxBasic implements IFlxDestroyable
 		return switch (Path.extension(path).toLowerCase())
 		{
 			case "hx" | "hscript" | "hsc" | "hxs":
-				new HScript(path).loadFromString(code);
+				new HScript(path, code).loadFromString(code);
 			case "lua":
 				Logs.error("Lua is not supported in this engine. Use HScript instead.");
 				new DummyScript(path).loadFromString(code);
@@ -306,10 +309,11 @@ class Script extends FlxBasic implements IFlxDestroyable
 	 * Creates a new instance of the script class.
 	 * @param path
 	 */
-	public function new(path:String)
+	public function new(path:String, ?injectedCode:String = null)
 	{
 		super();
 
+		this.__injectedCode = injectedCode;
 		rawPath = path;
 		path = Paths.getFilenameFromLibFile(path);
 

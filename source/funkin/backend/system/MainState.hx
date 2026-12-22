@@ -46,6 +46,7 @@ class MainState extends FlxState {
 		FlxG.sound.resetCache();
 
 		Paths.assetsTree.reset();
+		Paths.clearPathCache();
 
 		#if MOD_SUPPORT
 		inline function isDirectory(path:String):Bool
@@ -117,6 +118,7 @@ class MainState extends FlxState {
 		funkin.backend.scripting.GlobalScript.destroy();
 		#end
 		funkin.backend.scripting.Script.staticVariables.clear();
+		funkin.backend.scripting.HScript.clearSourceCache();
 
 		#if MOD_SUPPORT
 		for (addon in _lowPriorityAddons)
